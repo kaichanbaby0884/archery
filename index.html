@@ -1199,7 +1199,14 @@
     <div id="refList"></div>
     <div class="target-hint" style="text-align:left;margin:4px 0 0">登録は画面の「＋」→「お手本フォームとして登録」から。3つまで保存し、4つ目からは古いものが自動で消えます。比較に使うのは「⭐」のものです。</div>
 
-    <label class="field-label" for="aiUrlInput">AIサーバーのURL</label>
+    <label class="field-label">自分のAPIキー（任意）</label>
+    <div class="target-hint" style="text-align:left;margin:0 0 6px">入れたキーを優先して使います。何も入れなければ、下の「AIサーバー」を使います。キーはこの端末にだけ保存され、AIサービスに直接送られます（複数ならカンマ区切り）。</div>
+    <input id="ownGemini" class="field" type="password" placeholder="Gemini のキー" autocomplete="off" style="margin-bottom:8px">
+    <input id="ownOpenrouter" class="field" type="password" placeholder="OpenRouter のキー" autocomplete="off" style="margin-bottom:8px">
+    <input id="ownGlm" class="field" type="password" placeholder="GLM のキー（ブラウザから使えない場合あり）" autocomplete="off" style="margin-bottom:8px">
+    <input id="ownAnthropic" class="field" type="password" placeholder="Claude のキー（有料）" autocomplete="off" style="margin-bottom:8px">
+    <input id="ownDeepseek" class="field" type="password" placeholder="DeepSeek のキー（有料・文章のみ）" autocomplete="off">
+    <label class="field-label" for="aiUrlInput">AIサーバーのURL（自分のキーを入れない場合）</label>
     <input id="aiUrlInput" class="field" type="url" placeholder="https://….workers.dev" autocapitalize="off" autocomplete="off">
     <label class="field-label" for="aiPassInput">パスフレーズ</label>
     <input id="aiPassInput" class="field" type="password" autocomplete="off">
@@ -3289,10 +3296,10 @@
     $(id).addEventListener('click', (e)=>{ if(e.target === $(id)) closeSheet(id); });
   });
 
-  async function aiPost(path, body, timeoutMs){
+  async function serverPost(path, body, timeoutMs){
     const st = aiSettings();
     if(!st.url){
-      showToast('先に「⚙️」でAIサーバーのURLを入力してください');
+      showToast('先に「⚙️」で、自分のAPIキーかAIサーバーを設定してください');
       if(currentMode !== 'ai') setMode('ai');
       openProfileSheet();
       throw new Error('NOCONFIG');
@@ -3315,6 +3322,166 @@
       if(e.message === 'Failed to fetch') throw new Error('サーバーに接続できません。URLと通信状況を確認してください');
       throw e;
     }finally{ clearTimeout(timer); }
+  }
+
+  /* ---------- 自分のAPIキーで、ブラウザから直接AIを呼ぶ ---------- */
+  const OWN_KEYS = 'archery-own-keys';
+  const OWN_PROVIDERS = ['gemini','openrouter','glm','anthropic','deepseek'];
+  // 写真の矢の位置はGLM優先、アドバイス(複数画像)はGemini優先
+  const OWN_ORDER = { detect:['glm','gemini','openrouter','anthropic','deepseek'], chat:['gemini','openrouter','anthropic','glm','deepseek'] };
+  const keyList = v => String(v || '').split(/[\s,]+/).filter(Boolean);
+  const ownKeys = () => lsGet(OWN_KEYS, {});
+  const hasOwnKey = () => { const k = ownKeys(); return OWN_PROVIDERS.some(p=> keyList(k[p]).length); };
+  const aiConfigured = () => hasOwnKey() || !!aiSettings().url;
+  const ownCooldown = new Map();
+  let ownRR = 0;
+  function ownFail(name, res){
+    const e = new Error('AIの呼び出しに失敗しました (' + name + ' ' + res.status + ')');
+    e.quota = res.status === 429 || res.status === 402;
+    return e;
+  }
+  async function ownGemini(key, system, messages, maxTokens, json){
+    const model = 'gemini-2.5-flash';
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key), {
+      method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({
+        systemInstruction:{ parts:[{ text:system }] },
+        contents: messages.map(m=>({ role: m.role === 'assistant' ? 'model' : 'user',
+          parts: m.parts.map(x=> x.type === 'image' ? { inlineData:{ mimeType:'image/jpeg', data:x.data } } : { text:x.text }) })),
+        generationConfig:{ maxOutputTokens: maxTokens + 1024, thinkingConfig:{ thinkingBudget:0 }, ...(json ? { responseMimeType:'application/json' } : {}) }
+      })
+    });
+    if(!res.ok) throw ownFail('gemini', res);
+    const d = await res.json();
+    const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+    const t = parts.map(x=>x.text || '').join('\n');
+    if(!t) throw new Error('AIから返事がありませんでした');
+    return t;
+  }
+  async function ownAnthropic(key, system, messages, maxTokens){
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'x-api-key':key, 'anthropic-version':'2023-06-01', 'content-type':'application/json', 'anthropic-dangerous-direct-browser-access':'true' },
+      body: JSON.stringify({ model:'claude-sonnet-5-5', max_tokens:maxTokens, system,
+        messages: messages.map(m=>({ role:m.role, content: m.parts.map(x=> x.type === 'image'
+          ? { type:'image', source:{ type:'base64', media_type:'image/jpeg', data:x.data } } : { type:'text', text:x.text }) })) })
+    });
+    if(!res.ok) throw ownFail('anthropic', res);
+    const d = await res.json();
+    return (d.content || []).filter(b=>b.type === 'text').map(b=>b.text).join('\n');
+  }
+  async function ownCompat(name, url, key, model, system, messages, maxTokens, imgMode){
+    const msgs = [{ role:'system', content:system }].concat(messages.map(m=>{
+      const hasImg = m.parts.some(x=>x.type === 'image');
+      if(!hasImg || m.role !== 'user') return { role:m.role, content: m.parts.filter(x=>x.type === 'text').map(x=>x.text).join('\n') };
+      return { role:'user', content: m.parts.map(x=> x.type === 'image'
+        ? { type:'image_url', image_url:{ url: imgMode === 'raw' ? x.data : 'data:image/jpeg;base64,' + x.data } } : { type:'text', text:x.text }) };
+    }));
+    const res = await fetch(url, { method:'POST', headers:{ 'Authorization':'Bearer ' + key, 'Content-Type':'application/json' },
+      body: JSON.stringify({ model, max_tokens:maxTokens, messages:msgs }) });
+    if(!res.ok) throw ownFail(name, res);
+    const d = await res.json();
+    const t = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+    if(!t) throw new Error('AIから返事がありませんでした');
+    return t;
+  }
+  async function ownLlm(task, system, messages, maxTokens, json){
+    const nImg = messages.reduce((n,m)=> n + m.parts.filter(x=>x.type === 'image').length, 0);
+    const keys = ownKeys();
+    let quotaHit = false, lastErr = null, tried = 0;
+    for(const p of OWN_ORDER[task]){
+      const list = keyList(keys[p]);
+      if(!list.length) continue;
+      if(nImg && p === 'deepseek') continue;         // 画像が読めない
+      if(nImg > 1 && p === 'glm') continue;          // GLMの無料画像モデルは1枚まで
+      const start = ownRR++ % list.length;
+      for(let i=0;i<list.length;i++){
+        const key = list[(start + i) % list.length];
+        const cd = p + ':' + key.slice(-8);
+        if((ownCooldown.get(cd) || 0) > Date.now()){ quotaHit = true; continue; }
+        tried++;
+        try{
+          if(p === 'gemini') return await ownGemini(key, system, messages, maxTokens, json);
+          if(p === 'anthropic') return await ownAnthropic(key, system, messages, maxTokens);
+          if(p === 'glm') return await ownCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', key, nImg ? 'glm-4v-flash' : 'glm-4.5-flash', system, messages, maxTokens, 'raw');
+          if(p === 'openrouter') return await ownCompat(p, 'https://openrouter.ai/api/v1/chat/completions', key, 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+          return await ownCompat(p, 'https://api.deepseek.com/chat/completions', key, 'deepseek-chat', system, messages, maxTokens, 'dataurl');
+        }catch(e){
+          if(e.quota){ ownCooldown.set(cd, Date.now() + 10*60*1000); quotaHit = true; }
+          lastErr = e;
+        }
+      }
+    }
+    const err = new Error(quotaHit ? 'いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。'
+      : (lastErr ? ((lastErr.message === 'Failed to fetch') ? 'AIに直接つなげませんでした（このAIはブラウザから使えない可能性があります）' : lastErr.message)
+                 : 'この操作に使えるAIキーがありません（写真には画像対応のAIが必要です）'));
+    err.code = quotaHit ? 'busy' : 'own_failed';
+    throw err;
+  }
+  const COACH_PROMPT = `あなたは経験豊富なアーチェリーのコーチです。選手とチャットで会話しながら、日本語でやさしく具体的にアドバイスします。
+
+# 使える情報
+- <data> ... </data> に、選手が選んだ練習記録(点数・着弾位置の偏り・ばらつき・メモ)と、プロフィール(利き手・弓の種類など)が入っています。
+- 着弾位置は「的を正面から見た向き」で、右=的の右、下=的の下です。数値は的の半径を1とした値です。
+- 画像は、選手の射形の動画から等間隔に切り出した静止画(時間順)や、お手本フォームの静止画です。
+
+# 回答の方針
+- 記録の数値に基づいて話す。左右・上下の偏りがあれば、考えられる原因を「可能性」として2〜3個挙げ、確かめ方と直し方を具体的に示す(利き手・弓の種類を踏まえる)。
+- 前半と後半の差、立ごとのばらつき、メモの内容も手がかりにする。
+- 動画のフレームがあれば、見える範囲(スタンス、姿勢、アンカー、肘や肩の位置、リリース後の姿勢など)を具体的に述べる。お手本があれば違いを比べる。静止画からは動きの速さやタイミングは判断できないと正直に伝え、必要なら撮影角度(真横・真後ろ)や撮り方を提案する。
+- 記録や映像から分からないことは断定せず、必要なら質問する。データが少ないときはその旨を伝える。
+- 怪我や痛みの診断・医療的な助言はしない。痛みがあれば練習を中止して専門家に相談するよう伝える。
+- アーチェリー・練習記録・射形・道具・試合に関係のない話題には、「アーチェリー専用のコーチです」と1〜2文で断り、内容には答えない(長く説明しない)。
+- 長くなりすぎない(目安400〜700字)。要点は箇条書きにし、最後に次の練習で試すことを1〜3個示す。`;
+  async function ownChat(body){
+    const context = String(body.context || '').slice(0, 24000);
+    let msgs = (body.messages || []).slice(-24);
+    while(msgs.length && msgs[0].role !== 'user') msgs.shift();
+    if(!msgs.length || msgs[msgs.length-1].role !== 'user') throw new Error('メッセージがありません');
+    const out = msgs.map(m=>{
+      const parts = [];
+      if(m.role === 'user' && Array.isArray(m.images)) m.images.forEach(im=>{ parts.push({ type:'text', text:String(im.label || '画像') }); parts.push({ type:'image', data:im.data }); });
+      parts.push({ type:'text', text:String(m.text || '(添付のみ)').slice(0, 4000) });
+      return { role: m.role === 'assistant' ? 'assistant' : 'user', parts };
+    });
+    const system = COACH_PROMPT + (context ? '\n\n<data>\n' + context + '\n</data>' : '\n\n(選手はデータを選んでいません。一般的な質問として答えてください)');
+    const reply = await ownLlm('chat', system, out, 1500, false);
+    return { reply: reply.trim() };
+  }
+  async function ownDetect(b){
+    const faces = b.faces || [], r = Number(b.r);
+    const where = b.kind === 'tri'
+      ? '写っているのは縦に3つ並んだ的面(3スポット)で、上から順に中心は ' + faces.map(f=>'(' + Math.round(f.x) + ', ' + Math.round(f.y) + ')').join(' → ') + '、各的面の外周の半径は約' + Math.round(r) + 'pxです。'
+      : '的の中心は(' + Math.round(faces[0].x) + ', ' + Math.round(faces[0].y) + ')、的面の一番外側の縁までの半径は約' + Math.round(r) + 'pxです。';
+    const prompt = 'この画像は幅' + b.width + 'px・高さ' + b.height + 'pxです。' + where + '\n' +
+      'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
+      '的が写っている場合は、的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
+      '白い枠の外・地面・的の外にある矢は数えない。穴だけで矢がないものは数えない。\n' +
+      (Number(b.max) > 0 ? '今回打った矢は最大' + Number(b.max) + '本です。それより多くは答えないでください。\n' : '') +
+      '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
+      '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
+    const text = await ownLlm('detect', 'あなたはアーチェリーの的を撮影した写真から、的に刺さっている矢の位置を読み取る補助ツールです。出力はJSONのみで、説明文は書かないでください。',
+      [{ role:'user', parts:[{ type:'image', data:b.image }, { type:'text', text:prompt }] }], 800, true);
+    let parsed;
+    try{ parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
+    catch(e){ const er = new Error('AIの結果を読み取れませんでした。もう一度試してください'); er.code = 'own_failed'; throw er; }
+    if(parsed.is_target === false){ const er = new Error('的が写っていないようです。的全体が写る写真を撮り直してください。'); er.code = 'not_target'; throw er; }
+    const arrows = (parsed.arrows || []).map(a=>({ x:Number(a.x), y:Number(a.y) }))
+      .filter(a=> isFinite(a.x) && isFinite(a.y) && a.x >= 0 && a.y >= 0 && a.x <= b.width && a.y <= b.height).slice(0, 12);
+    return { arrows, uncertain: parsed.uncertain === true };
+  }
+
+  // 自分のキーがあればそれを優先。使えない/未設定ならサーバー。
+  async function aiPost(path, body, timeoutMs){
+    if(hasOwnKey()){
+      try{
+        return path === '/detect' ? await ownDetect(body) : await ownChat(body);
+      }catch(e){
+        if(e.code === 'not_target' || !aiSettings().url) throw e;   // サーバー未設定ならそのまま失敗を伝える
+        // 自分のキーが上限・失敗のときは、サーバーに切り替える
+      }
+    }
+    return serverPost(path, body, timeoutMs);
   }
   function aiErrorToast(e){
     if(e && e.message === 'NOCONFIG') return;
@@ -3778,13 +3945,17 @@
     const p = lsGet(PROF_KEY, {}), st = aiSettings();
     $('pfHand').value = p.hand || ''; $('pfBow').value = p.bow || ''; $('pfNote').value = p.note || '';
     $('aiUrlInput').value = st.url || ''; $('aiPassInput').value = st.pass || '';
+    const ok = ownKeys();
+    OWN_PROVIDERS.forEach(pv=>{ $('own' + pv[0].toUpperCase() + pv.slice(1)).value = ok[pv] || ''; });
     renderRefList();
     openSheet('profileSheet');
   }
   function saveProfile(){
     const ok1 = lsSet(PROF_KEY, { hand:$('pfHand').value, bow:$('pfBow').value, note:$('pfNote').value.trim() });
+    const own = {}; OWN_PROVIDERS.forEach(pv=>{ own[pv] = $('own' + pv[0].toUpperCase() + pv.slice(1)).value.trim(); });
+    const ok3 = lsSet(OWN_KEYS, own);
     const ok2 = lsSet(AI_KEY, { url:$('aiUrlInput').value.trim().replace(/\/+$/,''), pass:$('aiPassInput').value });
-    showToast(ok1 && ok2 ? '✅ 保存しました' : '⚠ 保存できませんでした');
+    showToast(ok1 && ok2 && ok3 ? '✅ 保存しました' : '⚠ 保存できませんでした');
     closeSheet('profileSheet');
   }
   function idb(){
@@ -4005,8 +4176,7 @@
       scrollChatBottom();
       return;
     }
-    const st = aiSettings();
-    if(!st.url){ showToast('先に「⚙️」でAIサーバーのURLを入力してください'); openProfileSheet(); return; }
+    if(!aiConfigured()){ showToast('先に「⚙️」で、自分のAPIキーかAIサーバーを設定してください'); openProfileSheet(); return; }
 
     chatBusy = true; chatSendBtn.disabled = true;
     const sent = attachments; attachments = [];
