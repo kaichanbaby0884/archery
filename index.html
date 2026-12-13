@@ -622,6 +622,94 @@
   .advice-text{ text-align:left; font-size:15px; line-height:1.8; white-space:pre-wrap; margin-bottom:16px; max-height:60vh; overflow:auto; -webkit-user-select:text; user-select:text; }
   .action-btn.ai{ background:var(--primary); color:#fff; border-color:transparent; }
   .ai-input{ min-height:48px !important; height:48px; margin-bottom:8px; resize:none !important; }
+
+  /* ---- AIタブ(チャット) ---- */
+  .mode-switch.six{ grid-template-columns:repeat(6,1fr); gap:2px; }
+  .mode-switch.six .mode-btn{ font-size:11.5px; padding:8px 0; letter-spacing:-0.2px; }
+  .ai-bar{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .ai-chip{
+    flex:1; min-width:0; min-height:48px; text-align:left;
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    color:var(--text); padding:8px 12px; font-size:13px; font-weight:700; line-height:1.4;
+  }
+  .ai-chip small{ display:block; color:var(--sub); font-weight:500; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ai-icon-btn{
+    width:48px; height:48px; border-radius:14px; font-size:20px;
+    background:var(--card); border:1px solid var(--line); color:var(--text); flex:none;
+  }
+  .chat-log{ display:flex; flex-direction:column; gap:12px; min-height:240px; padding-bottom:12px; }
+  .bubble{
+    max-width:88%; padding:12px 14px; border-radius:18px; font-size:15px; line-height:1.75;
+    white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text;
+  }
+  .bubble.ai{ align-self:flex-start; background:var(--card); border:1px solid var(--line); border-bottom-left-radius:6px; }
+  .bubble.me{ align-self:flex-end; background:var(--primary); color:#fff; border-bottom-right-radius:6px; }
+  .bubble.err{ border-color:var(--danger); color:var(--danger); }
+  .bubble .thumbs{ display:flex; gap:4px; flex-wrap:wrap; margin-bottom:8px; }
+  .bubble .thumbs img{ width:52px; height:52px; object-fit:cover; border-radius:8px; }
+  .bubble .thumbs span{ font-size:12px; opacity:.85; align-self:center; }
+  .typing{ display:inline-flex; gap:4px; }
+  .typing i{ width:8px; height:8px; border-radius:50%; background:var(--sub); animation:blink 1.2s infinite; }
+  .typing i:nth-child(2){ animation-delay:.2s } .typing i:nth-child(3){ animation-delay:.4s }
+  @keyframes blink{ 0%,80%,100%{opacity:.25} 40%{opacity:1} }
+  .suggest{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .suggest button{
+    background:var(--card2); border:1px solid var(--line); color:var(--text);
+    border-radius:999px; padding:10px 14px; font-size:13px; font-weight:600; min-height:44px;
+  }
+  .composer{
+    position:sticky; bottom:0; z-index:15;
+    margin:8px -16px 0; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+    background:var(--bg-blur); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+  }
+  .composer-row{ display:flex; gap:8px; align-items:flex-end; }
+  .plus-btn,.send-btn{ flex:none; height:48px; border-radius:24px; border:none; font-weight:800; }
+  .plus-btn{ width:48px; font-size:26px; background:var(--card2); color:var(--text); border:1px solid var(--line); }
+  .send-btn{ padding:0 18px; font-size:15px; background:var(--primary); color:#fff; }
+  .send-btn:disabled{ opacity:.45; }
+  #chatInput{
+    flex:1; min-width:0; resize:none; max-height:132px; min-height:48px; height:48px;
+    background:var(--card); border:1px solid var(--line); border-radius:24px;
+    color:var(--text); font-family:inherit; font-size:16px; padding:12px 16px; line-height:1.4;
+  }
+  #chatInput:focus{ outline:2px solid var(--primary); border-color:var(--primary); }
+  .attach-row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .attach-row:empty{ display:none; }
+  .attach-chip{
+    display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:4px 6px 4px 4px; font-size:12px; max-width:100%;
+  }
+  .attach-chip img{ width:40px; height:40px; object-fit:cover; border-radius:8px; }
+  .attach-chip b{ display:block; font-size:12px; } .attach-chip span{ color:var(--sub); }
+  .attach-chip button{ width:30px; height:30px; border:none; border-radius:50%; background:var(--card2); color:var(--text); font-size:14px; }
+  .cmp-toggle{ display:flex; align-items:center; gap:8px; font-size:13px; padding:4px 2px; }
+  .cmp-toggle input{ width:20px; height:20px; }
+
+  /* ---- ボトムシート ---- */
+  .sheet-overlay{ display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; align-items:flex-end; justify-content:center; }
+  .sheet-overlay.show{ display:flex; }
+  .sheet{
+    width:100%; max-width:480px; max-height:90vh; overflow:auto;
+    background:var(--card); border-radius:22px 22px 0 0; border:1px solid var(--line);
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom));
+  }
+  .sheet h2{ font-size:17px; margin:0 0 14px; }
+  .field-label{ font-size:13px; font-weight:700; color:var(--sub); margin:14px 0 6px; display:block; }
+  .field{
+    width:100%; min-height:48px; font-size:16px; font-family:inherit;
+    background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+  }
+  .field:focus{ outline:2px solid var(--primary); }
+  .sheet-preview{ margin-top:14px; padding:12px; border-radius:12px; background:var(--card2); font-size:14px; line-height:1.6; }
+  .sheet-actions{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+  .sheet-actions.one{ grid-template-columns:1fr; }
+  .sheet .action-btn{ width:100%; }
+  .ref-item{ display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--card2); border-radius:12px; margin-bottom:8px; font-size:14px; }
+  .ref-item span{ flex:1; min-width:0; }
+  .ref-item small{ display:block; color:var(--sub); }
+  .ref-item button{ min-height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--danger); background:transparent; color:var(--danger); font-weight:700; }
+  body.ai-mode .toast{ bottom:calc(104px + env(safe-area-inset-bottom)); }
   @media (prefers-reduced-motion: reduce){
     *{ transition:none !important; }
   }
@@ -634,12 +722,13 @@
       <h1>🎯 アーチェリー得点計算</h1>
       <div class="save-status" id="saveStatus" role="status" aria-live="polite"></div>
     </div>
-    <div class="mode-switch" role="tablist" aria-label="記録モード">
+    <div class="mode-switch six" role="tablist" aria-label="記録モード">
       <button class="mode-btn" id="modeBtn6" role="tab" onclick="setMode('6')">6本<br>ずつ</button>
       <button class="mode-btn" id="modeBtn36" role="tab" onclick="setMode('36')">36本<br>(6立)</button>
-      <button class="mode-btn" id="modeBtn72" role="tab" onclick="setMode('72')">72本<br>(前後半)</button>
+      <button class="mode-btn" id="modeBtn72" role="tab" onclick="setMode('72')">72本<br>前後半</button>
       <button class="mode-btn" id="modeBtnIn" role="tab" onclick="setMode('indoor')">インドア<br>60本</button>
       <button class="mode-btn" id="modeBtnCount" role="tab" onclick="setMode('count')">本数<br>カウント</button>
+      <button class="mode-btn" id="modeBtnAI" role="tab" onclick="setMode('ai')">🤖AI<br>コーチ</button>
     </div>
     <div class="mode-caption" id="modeCaption"></div>
   </header>
@@ -697,9 +786,6 @@
       <textarea id="memoInput6" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions" style="grid-template-columns:1fr">
-      <button class="action-btn ai" onclick="askAdvice('6')">🤖 AIにアドバイスをもらう</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV6()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetAll6()">🗑 全部消す</button>
@@ -772,9 +858,6 @@
       <textarea id="memoInput36" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions" style="grid-template-columns:1fr">
-      <button class="action-btn ai" onclick="askAdvice('36')">🤖 AIにアドバイスをもらう</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV36()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound36()">🗑 このラウンドを全部消す</button>
@@ -856,9 +939,6 @@
       <textarea id="memoInput72" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions" style="grid-template-columns:1fr">
-      <button class="action-btn ai" onclick="askAdvice('72')">🤖 AIにアドバイスをもらう</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV72()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound72()">🗑 このラウンドを全部消す</button>
@@ -929,6 +1009,7 @@
       <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大3個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCountIn">マーク 0個</span>
+        <button class="target-mini-btn" onclick="openPhoto('indoor')">📷 写真から読み取る</button>
         <button class="target-mini-btn" onclick="resetTargetZoomIn()">🔄 ズームを戻す</button>
         <button class="target-mini-btn" onclick="undoMarkIn()">↩ マークを一つ消す</button>
       </div>
@@ -939,9 +1020,6 @@
       <textarea id="memoInputIn" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions" style="grid-template-columns:1fr">
-      <button class="action-btn ai" onclick="askAdvice('indoor')">🤖 AIにアドバイスをもらう</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSVIn()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRoundIn()">🗑 このラウンドを全部消す</button>
@@ -983,7 +1061,25 @@
     </div>
   </div>
 
-  <div class="global-data-section">
+  <!-- ============ AIコーチ(チャット) ============ -->
+  <div id="modeAIWrap" class="hidden">
+    <div class="ai-bar">
+      <button class="ai-chip" id="aiDataBtn" onclick="openDataSheet()">📎 参照するデータ<small id="aiDataLabel">タップして選ぶ</small></button>
+      <button class="ai-icon-btn" onclick="openProfileSheet()" aria-label="プロフィール・お手本・AI設定">⚙️</button>
+      <button class="ai-icon-btn" onclick="chatReset()" aria-label="会話をリセット">🗑</button>
+    </div>
+    <div class="chat-log" id="chatLog" aria-live="polite"></div>
+    <div class="composer">
+      <div class="attach-row" id="attachRow"></div>
+      <label class="cmp-toggle hidden" id="cmpToggle"><input type="checkbox" id="cmpRef" checked> お手本フォームと比べてもらう</label>
+      <div class="composer-row">
+        <button class="plus-btn" onclick="openAttachSheet()" aria-label="動画・写真を追加">＋</button>
+        <textarea id="chatInput" rows="1" placeholder="AIコーチに質問する" enterkeyhint="enter"></textarea>
+        <button class="send-btn" id="chatSend">送信</button>
+      </div>
+    </div>
+  </div>
+  <div class="global-data-section" id="globalData">
     <div class="section-title">💾 データの管理（全モード共通）</div>
     <div class="actions">
       <button class="action-btn export" onclick="exportAllCSV()">📄 全データをCSVで書き出す</button>
@@ -994,11 +1090,6 @@
     </div>
     <input type="file" id="importFileInput" accept="application/json" style="display:none" onchange="importBackupJSON(event)">
     <div class="target-hint">書き出したバックアップ(JSON)を別の端末やブラウザでも読み込めます。読み込むと今の記録は上書きされるので注意してください</div>
-    <div class="section-title">🤖 AI設定（写真読み取り・アドバイス用）</div>
-    <input id="aiUrlInput" class="memo-textarea ai-input" type="url" placeholder="サーバーURL（https://….workers.dev）" autocapitalize="off" autocomplete="off">
-    <input id="aiPassInput" class="memo-textarea ai-input" type="password" placeholder="パスフレーズ" autocomplete="off">
-    <div class="actions" style="grid-template-columns:1fr"><button class="action-btn export" onclick="saveAiSettings()">設定を保存</button></div>
-    <div class="target-hint">写真と記録はAIサービスに送信されます（写真は保存されません）。サーバーの作り方は worker/README.md を見てください。</div>
 
   </div>
 </div>
@@ -1028,12 +1119,83 @@
   </div>
 </div>
 
-<div class="modal-overlay" id="adviceOverlay">
-  <div class="modal-box" style="max-width:440px">
-    <div class="advice-text" id="adviceText"></div>
-    <div class="modal-buttons">
-      <button class="modal-btn cancel" id="adviceCopy">コピー</button>
-      <button class="modal-btn cancel" id="adviceClose">閉じる</button>
+<input type="file" id="attachFile" style="display:none">
+
+<div class="sheet-overlay" id="dataSheet">
+  <div class="sheet">
+    <h2>📎 参照するデータを選ぶ</h2>
+    <label class="field-label" for="dsMode">モード</label>
+    <select class="field" id="dsMode">
+      <option value="">データなし（質問だけ）</option>
+      <option value="6">6本ずつ</option>
+      <option value="36">36本(6立)</option>
+      <option value="72">72本(前半/後半)</option>
+      <option value="indoor">インドア18m・60本</option>
+    </select>
+    <label class="field-label" for="dsRange">いつのデータ</label>
+    <select class="field" id="dsRange">
+      <option value="latest">いちばん新しい保存済み1回</option>
+      <option value="current">いま記録中のもの</option>
+      <option value="one">特定の1回を選ぶ</option>
+      <option value="7">直近7日間</option>
+      <option value="30">直近30日間</option>
+      <option value="90">直近90日間</option>
+      <option value="custom">期間を指定</option>
+      <option value="all">すべて</option>
+    </select>
+    <div id="dsRecWrap" class="hidden">
+      <label class="field-label" for="dsRec">どの1回</label>
+      <select class="field" id="dsRec"></select>
+    </div>
+    <div id="dsCustomWrap" class="hidden">
+      <label class="field-label" for="dsFrom">開始日</label>
+      <input class="field" type="date" id="dsFrom">
+      <label class="field-label" for="dsTo">終了日</label>
+      <input class="field" type="date" id="dsTo">
+    </div>
+    <div class="sheet-preview" id="dsPreview"></div>
+    <div class="sheet-actions">
+      <button class="action-btn" id="dsCancel">キャンセル</button>
+      <button class="action-btn newset" id="dsOk">この内容で決定</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="attachSheet">
+  <div class="sheet">
+    <h2>＋ 追加する</h2>
+    <div class="sheet-actions one" style="margin-top:0">
+      <button class="action-btn" onclick="pickAttach('video','ask')">🎬 自分の射形の動画を質問に添付</button>
+      <button class="action-btn" onclick="pickAttach('image','ask')">🖼 写真を質問に添付</button>
+      <button class="action-btn" onclick="pickAttach('video','ref')">⭐ 動画を「お手本フォーム」として登録</button>
+      <button class="action-btn" onclick="closeSheet('attachSheet')">キャンセル</button>
+    </div>
+    <div class="target-hint" style="margin-top:14px">動画は等間隔に切り出した静止画（約8枚）としてAIに見てもらいます。1射分（10〜20秒）の動画がおすすめです。動画そのものは保存・送信されません。</div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="profileSheet">
+  <div class="sheet">
+    <h2>⚙️ プロフィール・お手本・AI設定</h2>
+    <label class="field-label" for="pfHand">利き手（目）</label>
+    <select class="field" id="pfHand"><option value="">未設定</option><option>右利き</option><option>左利き</option></select>
+    <label class="field-label" for="pfBow">弓の種類</label>
+    <select class="field" id="pfBow"><option value="">未設定</option><option>リカーブ</option><option>コンパウンド</option><option>ベアボウ</option></select>
+    <label class="field-label" for="pfNote">経験・気になっていること（任意）</label>
+    <input class="field" id="pfNote" placeholder="例：始めて1年、左にばらつきやすい" maxlength="120">
+
+    <label class="field-label">お手本フォーム（きれいに打てている動画）</label>
+    <div id="refList"></div>
+    <div class="target-hint" style="text-align:left;margin:4px 0 0">登録は画面の「＋」→「お手本フォームとして登録」から。最新の1つが比較に使われます。</div>
+
+    <label class="field-label" for="aiUrlInput">AIサーバーのURL</label>
+    <input id="aiUrlInput" class="field" type="url" placeholder="https://….workers.dev" autocapitalize="off" autocomplete="off">
+    <label class="field-label" for="aiPassInput">パスフレーズ</label>
+    <input id="aiPassInput" class="field" type="password" autocomplete="off">
+    <div class="target-hint" style="text-align:left;margin-top:8px">写真・動画のフレーム・記録はAIサービスに送られます。サーバーの作り方は worker/README.md を見てください。</div>
+    <div class="sheet-actions">
+      <button class="action-btn" onclick="closeSheet('profileSheet')">閉じる</button>
+      <button class="action-btn newset" onclick="saveProfile()">保存</button>
     </div>
   </div>
 </div>
@@ -1366,7 +1528,8 @@
     '36':'36本(6立)：6本×6立のラウンド',
     '72':'72本：前半36本＋後半36本のラウンド',
     'indoor':'インドア 18m・60本：3本×20立（3スポット）',
-    'count':'本数カウント：点数なしで打った本数だけ数えます'
+    'count':'本数カウント：点数なしで打った本数だけ数えます',
+    'ai':'AIコーチ：記録や射形の動画を見てアドバイスします'
   };
   const MODE_KEY = 'archery-last-mode';
   function setMode(mode){
@@ -1376,7 +1539,10 @@
     document.getElementById('mode72Wrap').classList.toggle('hidden', mode !== '72');
     document.getElementById('modeInWrap').classList.toggle('hidden', mode !== 'indoor');
     document.getElementById('modeCountWrap').classList.toggle('hidden', mode !== 'count');
-    const ids = {'6':'modeBtn6','36':'modeBtn36','72':'modeBtn72','indoor':'modeBtnIn','count':'modeBtnCount'};
+    document.getElementById('modeAIWrap').classList.toggle('hidden', mode !== 'ai');
+    document.getElementById('globalData').classList.toggle('hidden', mode === 'ai');
+    document.body.classList.toggle('ai-mode', mode === 'ai');
+    const ids = {'6':'modeBtn6','36':'modeBtn36','72':'modeBtn72','indoor':'modeBtnIn','count':'modeBtnCount','ai':'modeBtnAI'};
     Object.keys(ids).forEach(k=>{
       const el = document.getElementById(ids[k]);
       el.classList.toggle('active', mode === k);
@@ -3096,87 +3262,113 @@
 
 
   /* ============================================================
-     AI連携(写真から矢を読み取る / アドバイス) ※中継サーバー経由
+     AI連携(写真から矢を読み取る / AIコーチのチャット) ※中継サーバー経由
      ============================================================ */
   const AI_KEY = 'archery-ai-settings';
-  function aiSettings(){ try{ return JSON.parse(localStorage.getItem(AI_KEY) || '{}'); }catch(e){ return {}; } }
-  const aiUrlInput = document.getElementById('aiUrlInput');
-  const aiPassInput = document.getElementById('aiPassInput');
-  aiUrlInput.value = aiSettings().url || '';
-  aiPassInput.value = aiSettings().pass || '';
-  function saveAiSettings(){
-    try{
-      localStorage.setItem(AI_KEY, JSON.stringify({ url: aiUrlInput.value.trim().replace(/\/+$/,''), pass: aiPassInput.value }));
-      showToast('✅ AI設定を保存しました');
-    }catch(e){ showToast('⚠ 設定を保存できませんでした'); }
-  }
-  async function aiPost(path, body){
+  const PROF_KEY = 'archery-ai-profile';
+  const SEL_KEY = 'archery-ai-sel';
+  const CHAT_KEY = 'archery-chat';
+  function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+  function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+  function aiSettings(){ return lsGet(AI_KEY, {}); }
+  function $(id){ return document.getElementById(id); }
+  function openSheet(id){ $(id).classList.add('show'); }
+  function closeSheet(id){ $(id).classList.remove('show'); }
+  ['dataSheet','attachSheet','profileSheet'].forEach(id=>{
+    $(id).addEventListener('click', (e)=>{ if(e.target === $(id)) closeSheet(id); });
+  });
+
+  async function aiPost(path, body, timeoutMs){
     const st = aiSettings();
     if(!st.url){
-      showToast('先に画面下の「AI設定」でサーバーURLを入力してください');
-      aiUrlInput.scrollIntoView({behavior:'smooth', block:'center'});
+      showToast('先に「⚙️」でAIサーバーのURLを入力してください');
+      if(currentMode !== 'ai') setMode('ai');
+      openProfileSheet();
       throw new Error('NOCONFIG');
     }
-    const res = await fetch(st.url + path, {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', 'X-App-Pass': st.pass || '' },
-      body: JSON.stringify(body)
-    });
-    let data = null;
-    try{ data = await res.json(); }catch(e){}
-    if(!res.ok) throw new Error((data && data.error) || ('通信エラー (' + res.status + ')'));
-    return data;
+    const ctl = new AbortController();
+    const timer = setTimeout(()=> ctl.abort(), timeoutMs || 90000);
+    try{
+      const res = await fetch(st.url + path, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'X-App-Pass': st.pass || '' },
+        body: JSON.stringify(body),
+        signal: ctl.signal
+      });
+      let data = null;
+      try{ data = await res.json(); }catch(e){}
+      if(!res.ok) throw new Error((data && data.error) || ('通信エラー (' + res.status + ')'));
+      return data;
+    }catch(e){
+      if(e.name === 'AbortError') throw new Error('時間がかかりすぎました。もう一度試してください');
+      if(e.message === 'Failed to fetch') throw new Error('サーバーに接続できません。URLと通信状況を確認してください');
+      throw e;
+    }finally{ clearTimeout(timer); }
   }
   function aiErrorToast(e){
     if(e && e.message === 'NOCONFIG') return;
-    showToast('⚠ ' + ((e && e.message === 'Failed to fetch') ? 'サーバーに接続できません。URLと通信状況を確認してください' : (e.message || 'エラーが発生しました')));
+    showToast('⚠ ' + (e && e.message ? e.message : 'エラーが発生しました'));
   }
 
   /* ---------- 写真 → 着弾マーク ---------- */
   const PHOTO_TARGETS = {
-    '6':  { marks:()=> current6.marks,        max:()=> MAX_ARROWS6,    done: async()=>{ render6();  await saveData6(); } },
-    '36': { marks:()=> currentEndMarks36(),   max:()=> ARROWS_PER_END, done: async()=>{ render36(); await saveData36(); } },
-    '72': { marks:()=> currentEndMarks72(),   max:()=> ARROWS_PER_END, done: async()=>{ render72(); await saveData72(); } }
+    '6':  { tri:false, marks:()=> current6.marks,       max:()=> MAX_ARROWS6,       done: async()=>{ render6();  await saveData6(); } },
+    '36': { tri:false, marks:()=> currentEndMarks36(),  max:()=> ARROWS_PER_END,    done: async()=>{ render36(); await saveData36(); } },
+    '72': { tri:false, marks:()=> currentEndMarks72(),  max:()=> ARROWS_PER_END,    done: async()=>{ render72(); await saveData72(); } },
+    'indoor': { tri:true, marks:()=> currentEndMarksIn(), max:()=> ARROWS_PER_ENDIn, done: async()=>{ renderIn(); await saveDataIn(); } }
   };
-  const photo = { mode:null, src:null, step:'', cx:0, cy:0, ex:0, ey:0, r:0, pts:[], busy:false };
-  const photoCv = document.getElementById('photoCanvas');
-  const photoInput = document.getElementById('photoInput');
-  const photoGo = document.getElementById('photoGo');
-  const photoRedo = document.getElementById('photoRedo');
+  const photo = { mode:null, tri:false, src:null, step:'', cx:0, cy:0, ex:0, ey:0, r:0, pts:[], busy:false };
+  const photoCv = $('photoCanvas');
+  const photoInput = $('photoInput');
+  const photoGo = $('photoGo');
+  const photoRedo = $('photoRedo');
 
   function openPhoto(mode){
     photo.mode = mode;
+    photo.tri = !!PHOTO_TARGETS[mode].tri;
     photoInput.value = '';
     photoInput.click();
   }
-  photoInput.addEventListener('change', ()=>{
+  function loadImageToCanvas(file, maxSide){
+    return new Promise((resolve, reject)=>{
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = ()=>{
+        const sc = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * sc);
+        c.height = Math.round(im.naturalHeight * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c);
+      };
+      im.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+      im.src = url;
+    });
+  }
+  photoInput.addEventListener('change', async ()=>{
     const f = photoInput.files && photoInput.files[0];
     if(!f) return;
-    const url = URL.createObjectURL(f);
-    const im = new Image();
-    im.onload = ()=>{
-      const sc = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.round(im.naturalWidth * sc);
-      c.height = Math.round(im.naturalHeight * sc);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      photo.src = c;
+    try{
+      photo.src = await loadImageToCanvas(f, 1280);
       photoStart();
-    };
-    im.onerror = ()=>{ URL.revokeObjectURL(url); showToast('⚠ 画像を読み込めませんでした'); };
-    im.src = url;
+    }catch(e){ showToast('⚠ ' + e.message); }
   });
 
   function photoStart(){
-    photo.step = 'center'; photo.pts = []; photo.busy = false;
-    document.getElementById('photoOverlay').classList.add('show');
+    photo.step = 'center'; photo.pts = []; photo.busy = false; photo.r = 0;
+    $('photoOverlay').classList.add('show');
     photoRender();
   }
   function photoClose(){
-    document.getElementById('photoOverlay').classList.remove('show');
+    $('photoOverlay').classList.remove('show');
     photo.src = null; photo.pts = []; photo.busy = false;   // 写真は破棄
     photoCv.width = photoCv.height = 1;
+  }
+  // 3スポット用: 上の的と下の的の中心から、3つの的面の中心・半径を求める
+  function triFaces(){
+    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy;
+    return [0,0.5,1].map(t=>({ x: photo.cx + dx*t, y: photo.cy + dy*t }));
   }
   function photoRender(){
     const src = photo.src; if(!src) return;
@@ -3186,43 +3378,42 @@
     photoCv.style.height = (src.height * maxW / src.width) + 'px';
     const g = photoCv.getContext('2d');
     g.drawImage(src, 0, 0);
-    const u = src.width / 200;  // 線・点の大きさの基準
+    const u = src.width / 200;
     function dot(x, y, color, label){
       g.beginPath(); g.arc(x, y, 3.2*u, 0, Math.PI*2);
       g.fillStyle = color; g.fill(); g.lineWidth = 0.8*u; g.strokeStyle = '#fff'; g.stroke();
       if(label){ g.fillStyle = '#000'; g.font = 'bold ' + (3.6*u) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y); }
     }
-    if(photo.step !== 'center'){
-      dot(photo.cx, photo.cy, '#00e5ff');
-    }
+    if(photo.step !== 'center') dot(photo.cx, photo.cy, '#00e5ff');
+    if(photo.tri && photo.step !== 'center' && photo.step !== 'edge') dot(photo.ex, photo.ey, '#00e5ff');
     if(photo.r > 0 && photo.step !== 'center' && photo.step !== 'edge'){
-      g.beginPath(); g.arc(photo.cx, photo.cy, photo.r, 0, Math.PI*2);
-      g.lineWidth = 0.9*u; g.strokeStyle = '#00e5ff'; g.setLineDash([3*u, 2*u]); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 0.9*u; g.strokeStyle = '#00e5ff'; g.setLineDash([3*u, 2*u]);
+      (photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}]).forEach(f=>{
+        g.beginPath(); g.arc(f.x, f.y, photo.r, 0, Math.PI*2); g.stroke();
+      });
+      g.setLineDash([]);
     }
-    if(photo.step === 'review'){
-      photo.pts.forEach((p, i)=> dot(p.x, p.y, '#ff5a1f', String(i+1)));
-    }
-    const stepEl = document.getElementById('photoStep');
-    const goBtn = photoGo;
+    if(photo.step === 'review') photo.pts.forEach((p, i)=> dot(p.x, p.y, '#ff5a1f', String(i+1)));
+    const stepEl = $('photoStep');
     photoRedo.disabled = photo.busy;
-    goBtn.disabled = false;
+    photoGo.disabled = false;
     if(photo.step === 'center'){
-      stepEl.textContent = '① 的の中心（真ん中）をタップしてください';
-      goBtn.textContent = '次へ'; goBtn.disabled = true;
+      stepEl.textContent = photo.tri ? '① いちばん上の的の中心（真ん中）をタップしてください' : '① 的の中心（真ん中）をタップしてください';
+      photoGo.textContent = '次へ'; photoGo.disabled = true;
     } else if(photo.step === 'edge'){
-      stepEl.textContent = '② 的の一番外側の縁をタップしてください（どの方向でもOK）';
-      goBtn.textContent = '次へ'; goBtn.disabled = true;
+      stepEl.textContent = photo.tri ? '② いちばん下の的の中心をタップしてください' : '② 的の一番外側の縁をタップしてください（どの方向でもOK）';
+      photoGo.textContent = '次へ'; photoGo.disabled = true;
     } else if(photo.step === 'ready'){
       stepEl.textContent = '水色の点線が的の外周に合っていれば「読み取る」を押してください。ずれていたら「やり直す」です。';
-      goBtn.textContent = '🤖 読み取る';
+      photoGo.textContent = '🤖 読み取る';
     } else if(photo.step === 'review'){
       stepEl.textContent = photo.pts.length
         ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をタップで削除・写真をタップで追加できます。')
         : '矢が見つかりませんでした。写真をタップして手動で追加できます。';
-      goBtn.textContent = '的に追加 (' + photo.pts.length + ')';
-      goBtn.disabled = photo.pts.length === 0;
+      photoGo.textContent = '的に追加 (' + photo.pts.length + ')';
+      photoGo.disabled = photo.pts.length === 0;
     }
-    if(photo.busy){ goBtn.textContent = '読み取り中…'; goBtn.disabled = true; }
+    if(photo.busy){ photoGo.textContent = '読み取り中…'; photoGo.disabled = true; }
   }
   photoCv.addEventListener('click', (e)=>{
     if(photo.busy || !photo.src) return;
@@ -3233,8 +3424,10 @@
       photo.cx = x; photo.cy = y; photo.step = 'edge';
     } else if(photo.step === 'edge'){
       photo.ex = x; photo.ey = y;
-      photo.r = Math.hypot(x - photo.cx, y - photo.cy);
-      if(photo.r < photoCv.width * 0.05){ showToast('中心から離れた縁をタップしてください'); return; }
+      const d = Math.hypot(x - photo.cx, y - photo.cy);
+      if(d < photoCv.width * 0.05){ showToast('最初の点から離れた場所をタップしてください'); return; }
+      // 丸い的: 中心→縁までが半径 / 3スポット: 上下の的の中心間の距離の0.24倍が各的の半径
+      photo.r = photo.tri ? d * 0.24 : d;
       photo.step = 'ready';
     } else if(photo.step === 'review'){
       const hit = photoCv.width * 0.04;
@@ -3244,13 +3437,31 @@
     photoRender();
   });
   photoRedo.addEventListener('click', ()=>{ photo.step = 'center'; photo.pts = []; photo.r = 0; photoRender(); });
-  document.getElementById('photoCancel').addEventListener('click', photoClose);
+  $('photoCancel').addEventListener('click', photoClose);
+
+  // 写真上の点 → 的ウィジェット上の0〜1の位置
+  function photoPointToMark(p){
+    const clamp = v => Math.min(1, Math.max(0, v));
+    if(!photo.tri){
+      return { x: clamp(0.5 + (p.x - photo.cx) / photo.r * 0.48), y: clamp(0.5 + (p.y - photo.cy) / photo.r * 0.48) };
+    }
+    // 3スポット(縦長)。上下方向を軸に、傾きがあっても座標を合わせる。的の高さ=600単位、幅=200単位、半径=96単位
+    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy, d = Math.hypot(dx, dy);
+    const ux = dx / d, uy = dy / d;           // 上→下の単位ベクトル
+    const vx = uy, vy = -ux;                  // 右向きの単位ベクトル
+    const unit = d / 400;                     // 1単位あたりのピクセル
+    const mx = (photo.cx + photo.ex) / 2, my = (photo.cy + photo.ey) / 2;
+    const along = ((p.x - mx) * ux + (p.y - my) * uy) / unit;
+    const across = ((p.x - mx) * vx + (p.y - my) * vy) / unit;
+    return { x: clamp((100 + across) / 200), y: clamp((300 + along) / 600) };
+  }
   photoGo.addEventListener('click', async ()=>{
     if(photo.step === 'ready'){
       photo.busy = true; photoRender();
       try{
         const b64 = photo.src.toDataURL('image/jpeg', 0.85).split(',')[1];
-        const r = await aiPost('/detect', { image:b64, width:photo.src.width, height:photo.src.height, cx:photo.cx, cy:photo.cy, r:photo.r });
+        const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
+        const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:photo.src.width, height:photo.src.height, faces, r:photo.r });
         photo.pts = (r.arrows || []).map(a=>({x:a.x, y:a.y}));
         photo.step = 'review';
       }catch(e){ aiErrorToast(e); }
@@ -3259,10 +3470,7 @@
       const t = PHOTO_TARGETS[photo.mode];
       const marks = t.marks();
       const room = Math.max(0, t.max() - marks.length);
-      const conv = photo.pts.map(p=>({
-        x: Math.min(1, Math.max(0, 0.5 + (p.x - photo.cx) / photo.r * 0.48)),
-        y: Math.min(1, Math.max(0, 0.5 + (p.y - photo.cy) / photo.r * 0.48))
-      }));
+      const conv = photo.pts.map(photoPointToMark);
       const add = conv.slice(0, room);
       add.forEach(m=> marks.push(m));
       photoClose();
@@ -3271,71 +3479,451 @@
     }
   });
 
-  /* ---------- AIアドバイス ---------- */
-  function markSummary(marks){
-    if(!marks || marks.length === 0) return '';
-    const pts = marks.map(m=>({x:(m.x-0.5)/0.48, y:(m.y-0.5)/0.48}));
+  /* ============================================================
+     AIコーチ(チャット)
+     ============================================================ */
+  const MODE_NAMES = { '6':'6本ずつ', '36':'36本(6立)', '72':'72本(前半/後半)', 'indoor':'インドア18m・60本' };
+  const RANGE_NAMES = { latest:'最新の1回', current:'記録中', one:'特定の1回', '7':'直近7日', '30':'直近30日', '90':'直近90日', custom:'期間指定', all:'すべて' };
+
+  function parseJa(label){
+    const m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(label || '');
+    return m ? new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)) : null;
+  }
+  function fmtDate(d){
+    return d ? ((d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0')) : '日時不明';
+  }
+  const sumVals = arr => arr.reduce((s,a)=>s+a.value,0);
+
+  // モードごとの記録を共通の形にそろえる
+  function recordsFor(mode){
+    const out = [];
+    const add = (kind, idx, src, ends, distance, tri)=>{
+      const dateLabel = kind === 'cur' ? src.startedAt : (src.endedAt || src.startedAt);
+      const arrows = ends.flatMap(e=>e.arrows);
+      out.push({ id: kind + ':' + idx, kind, date: parseJa(dateLabel), distance, tri, ends, arrows,
+                 total: sumVals(arrows), count: arrows.length });
+    };
+    if(mode === '6'){
+      const f = (s, kind, i)=> add(kind, i, s, [{ label:'1セット', arrows:s.arrows, marks:s.marks||[], memo:s.memo||'' }], s.distance, false);
+      if(current6 && current6.arrows.length) f(current6, 'cur', 0);
+      allSessions6.forEach((s,i)=> f(s, 'past', i));
+    } else {
+      const cfg = {
+        '36': { cur:current36, past:pastRounds36, lab:i=>(i+1)+'立目', tri:false },
+        '72': { cur:current72, past:pastRounds72, lab:i=>(i<6?'前半':'後半')+((i%6)+1)+'立目', tri:false },
+        'indoor': { cur:currentIn, past:pastRoundsIn, lab:i=>(i<10?'前半':'後半')+((i%10)+1)+'立目', tri:true }
+      }[mode];
+      if(!cfg) return out;
+      const f = (r, kind, i)=>{
+        const ends = r.ends.map((e,k)=>({ label:cfg.lab(k), arrows:e, marks:(r.endMarks&&r.endMarks[k])||[], memo:(r.endMemos&&r.endMemos[k])||'' })).filter(e=>e.arrows.length);
+        if(ends.length) add(kind, i, r, ends, cfg.tri ? '18m(3スポット)' : r.distance, cfg.tri);
+      };
+      if(cfg.cur) f(cfg.cur, 'cur', 0);
+      cfg.past.forEach((r,i)=> f(r, 'past', i));
+    }
+    out.sort((a,b)=> (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+    out.forEach(r=>{ r.label = fmtDate(r.date) + '・' + (r.distance||'') + '・' + r.total + '点/' + r.count + '本' + (r.kind==='cur' ? '（記録中）' : ''); });
+    return out;
+  }
+  function selectRecords(sel){
+    if(!sel.mode) return [];
+    const all = recordsFor(sel.mode);
+    const pastOnly = all.filter(r=>r.kind==='past');
+    switch(sel.range){
+      case 'current': return all.filter(r=>r.kind==='cur');
+      case 'latest':  return pastOnly.slice(0,1);
+      case 'one':     return all.filter(r=>r.id === sel.recId);
+      case 'all':     return all;
+      case 'custom': {
+        const from = sel.from ? new Date(sel.from + 'T00:00:00') : null;
+        const to = sel.to ? new Date(sel.to + 'T23:59:59') : null;
+        return all.filter(r=> r.date && (!from || r.date >= from) && (!to || r.date <= to));
+      }
+      default: {
+        const days = parseInt(sel.range, 10);
+        const since = Date.now() - days * 86400000;
+        return all.filter(r=> r.date && r.date.getTime() >= since);
+      }
+    }
+  }
+
+  // 着弾位置を「的の半径=1」の単位にそろえる(右=+x、下=+y)
+  function normPoints(marks, tri){
+    return (marks || []).map(m=>{
+      if(!tri) return { x:(m.x-0.5)/0.48, y:(m.y-0.5)/0.48 };
+      const k = Math.min(2, Math.max(0, Math.floor(m.y*3)));
+      return { x:(m.x*200-100)/96, y:(m.y*600-(100+200*k))/96 };
+    });
+  }
+  function aggPoints(pts){
+    if(!pts.length) return null;
     const mx = pts.reduce((s,p)=>s+p.x,0)/pts.length, my = pts.reduce((s,p)=>s+p.y,0)/pts.length;
     const spread = Math.sqrt(pts.reduce((s,p)=>s+(p.x-mx)**2+(p.y-my)**2,0)/pts.length);
-    const dir = (v, pos, neg)=> Math.abs(v) < 0.05 ? '' : (v>0?pos:neg) + Math.abs(v).toFixed(2);
-    const off = [dir(mx,'右','左'), dir(my,'下','上')].filter(Boolean).join('・') || 'ほぼ中心';
-    return ` ／着弾の中心の偏り:${off}（的の半径=1）、ばらつき:${spread.toFixed(2)}`;
+    return { n:pts.length, mx, my, spread };
   }
-  function arrowsText(arrows){ return arrows.map(a=> a.label==='0' ? 'M' : a.label).join(' '); }
-  function buildAdviceText(mode){
+  function offsetText(a){
+    if(!a) return '（着弾位置のメモなし）';
+    const dir = (v,pos,neg)=> Math.abs(v) < 0.05 ? '' : (v>0?pos:neg) + Math.abs(v).toFixed(2);
+    const lr = dir(a.mx,'右に','左に') || '左右はほぼ中心', ud = dir(a.my,'下に','上に') || '上下はほぼ中心';
+    return `${lr}／${ud}（マーク${a.n}個、ばらつき${a.spread.toFixed(2)}）`;
+  }
+  function distribution(arrows){
+    const c = {}; arrows.forEach(a=>{ const k = a.label==='0' ? 'M' : a.label; c[k] = (c[k]||0)+1; });
+    return ['X','10','9','8','7','6','5','4','3','2','1','M'].filter(k=>c[k]).map(k=>k+':'+c[k]).join(' ');
+  }
+  const arrowsText = arrows => arrows.map(a=> a.label==='0' ? 'M' : a.label).join(' ');
+
+  function buildDataContext(sel){
+    const recs = selectRecords(sel);
+    const prof = lsGet(PROF_KEY, {});
     const lines = [];
-    const sumOf = arr => arr.reduce((s,a)=>s+a.value,0);
-    if(mode === '6'){
-      lines.push('【6本ずつ記録】距離:' + (current6.distance||'不明'));
-      if(current6.arrows.length === 0) return '';
-      lines.push('今回: ' + arrowsText(current6.arrows) + '（合計' + sumOf(current6.arrows) + '点）' + markSummary(current6.marks));
-      if(current6.memo) lines.push('メモ: ' + current6.memo);
-      const past = allSessions6.slice(0,8).map(x=>sumOf(x.arrows)+'点/'+x.arrows.length+'本');
-      if(past.length) lines.push('直近の過去セット(新しい順): ' + past.join(', '));
-    } else {
-      const cfg = { '36':{cur:current36, past:pastRounds36, name:'36本(6立)', per:ARROWS_PER_END, label:i=>(i+1)+'立目', marks:true},
-                    '72':{cur:current72, past:pastRounds72, name:'72本(前半/後半)', per:ARROWS_PER_END, label:i=>(i<6?'前半':'後半')+((i%6)+1)+'立目', marks:true},
-                    'indoor':{cur:currentIn, past:pastRoundsIn, name:'インドア18m・60本(3本×20立)', per:ARROWS_PER_ENDIn, label:i=>(i<10?'前半':'後半')+((i%10)+1)+'立目', marks:false} }[mode];
-      const c = cfg.cur;
-      if(flatten36(c.ends).length === 0) return '';
-      lines.push('【' + cfg.name + '】距離:' + (c.distance||'18m'));
-      c.ends.forEach((e,i)=>{
-        if(e.length === 0) return;
-        let line = cfg.label(i) + ': ' + arrowsText(e) + '（' + sumOf(e) + '点）';
-        if(cfg.marks) line += markSummary(c.endMarks[i]);
-        if(c.endMemos && c.endMemos[i]) line += ' ／メモ:' + c.endMemos[i];
-        lines.push(line);
-      });
-      lines.push('現在の合計: ' + sumOf(flatten36(c.ends)) + '点 / ' + flatten36(c.ends).length + '本');
-      const past = cfg.past.slice(0,5).map(r=>sumOf(flatten36(r.ends))+'点');
-      if(past.length) lines.push('過去ラウンドの合計(新しい順): ' + past.join(', '));
+    const pf = [prof.hand && ('利き手:'+prof.hand), prof.bow && ('弓:'+prof.bow), prof.note && ('本人のメモ:'+prof.note)].filter(Boolean);
+    if(pf.length) lines.push('【プロフィール】' + pf.join(' / '));
+    if(!sel.mode) return { text: lines.join('\n'), count: 0 };
+    if(!recs.length) return { text: lines.concat('【データ】選ばれた範囲に記録がありません').join('\n'), count: 0 };
+
+    const tri = recs[0].tri;
+    lines.push(`【データ】${MODE_NAMES[sel.mode]} ／ ${RANGE_NAMES[sel.range]} ／ ${recs.length}件`);
+    lines.push(tri
+      ? '※着弾位置は「的の半径=1」の単位(1点リングは0.2刻み: 10点=0.2以内、9点=0.4以内…6点=1.0以内)。右=的の右、下=的の下。'
+      : '※着弾位置は「的の半径=1」の単位(1点リングは0.1刻み: 10点=0.1以内、9点=0.2以内…1点=1.0以内)。右=的の右、下=的の下。');
+
+    const detailed = recs.length <= 3;
+    recs.slice(0, 15).forEach(r=>{
+      const marks = normPoints(r.ends.flatMap(e=>e.marks), tri);
+      lines.push(`\n■ ${fmtDate(r.date)} ${r.distance||''} 合計${r.total}点/${r.count}本 平均${(r.total/r.count).toFixed(2)} ［${distribution(r.arrows)}］`);
+      lines.push('  着弾の偏り: ' + offsetText(aggPoints(marks)));
+      if(detailed){
+        r.ends.forEach(e=>{
+          const em = aggPoints(normPoints(e.marks, tri));
+          let l = `  ${e.label}: ${arrowsText(e.arrows)}（${sumVals(e.arrows)}点）`;
+          if(em) l += ` 偏り:${offsetText(em)}`;
+          if(e.memo) l += ` メモ:${e.memo}`;
+          lines.push(l);
+        });
+      } else {
+        const memos = r.ends.filter(e=>e.memo).map(e=>e.label+':'+e.memo);
+        if(memos.length) lines.push('  メモ: ' + memos.join(' / '));
+      }
+    });
+    if(recs.length > 15) lines.push(`\n(古い ${recs.length-15} 件は個別表示を省略し、下の集計には含めています)`);
+
+    // 全体の集計
+    const allArrows = recs.flatMap(r=>r.arrows);
+    const allPts = recs.flatMap(r=> normPoints(r.ends.flatMap(e=>e.marks), r.tri));
+    lines.push(`\n【全体の集計】${allArrows.length}本 平均${(sumVals(allArrows)/allArrows.length).toFixed(2)}点 ［${distribution(allArrows)}］`);
+    lines.push('着弾の偏り(全体): ' + offsetText(aggPoints(allPts)));
+
+    // 前半と後半(立の前半・後半)の比較 = 疲れや集中の変化
+    let fa = [], sa = [], fp = [], sp = [];
+    recs.forEach(r=>{
+      if(r.ends.length < 2) return;
+      const h = Math.ceil(r.ends.length/2);
+      r.ends.slice(0,h).forEach(e=>{ fa = fa.concat(e.arrows); fp = fp.concat(normPoints(e.marks, r.tri)); });
+      r.ends.slice(h).forEach(e=>{ sa = sa.concat(e.arrows); sp = sp.concat(normPoints(e.marks, r.tri)); });
+    });
+    if(fa.length && sa.length){
+      lines.push(`前半の立 平均${(sumVals(fa)/fa.length).toFixed(2)}点 → 後半の立 平均${(sumVals(sa)/sa.length).toFixed(2)}点`);
+      if(fp.length && sp.length) lines.push(`前半の偏り: ${offsetText(aggPoints(fp))} → 後半の偏り: ${offsetText(aggPoints(sp))}`);
     }
-    return lines.join('\n');
+    return { text: lines.join('\n'), count: recs.length };
   }
-  let adviceBusy = false;
-  async function askAdvice(mode){
-    if(adviceBusy) return;
-    const text = buildAdviceText(mode);
-    if(!text){ showToast('まだ記録がありません。何本か入力してから試してください'); return; }
-    const overlay = document.getElementById('adviceOverlay');
-    const out = document.getElementById('adviceText');
-    adviceBusy = true;
-    out.textContent = '🤖 記録を読んでいます…';
-    overlay.classList.add('show');
-    try{
-      const r = await aiPost('/advice', { text });
-      out.textContent = r.advice || '(アドバイスを取得できませんでした)';
-    }catch(e){
-      overlay.classList.remove('show');
-      aiErrorToast(e);
+
+  /* ---------- 選択データのシート ---------- */
+  let aiSel = Object.assign({ mode:'', range:'latest', recId:'', from:'', to:'' }, lsGet(SEL_KEY, {}));
+  function selLabel(sel){
+    if(!sel.mode) return ['データなし', '質問だけ（タップして選ぶ）'];
+    const n = selectRecords(sel).length;
+    let range = RANGE_NAMES[sel.range];
+    if(sel.range === 'custom') range = (sel.from || '…') + '〜' + (sel.to || '…');
+    return [MODE_NAMES[sel.mode], range + '・' + n + '件'];
+  }
+  function refreshDataChip(){
+    const [a,b] = selLabel(aiSel);
+    $('aiDataBtn').innerHTML = '📎 ' + a + '<small>' + b + '</small>';
+  }
+  function dsUpdateVisibility(){
+    const mode = $('dsMode').value, range = $('dsRange').value;
+    $('dsRange').disabled = !mode;
+    $('dsRecWrap').classList.toggle('hidden', !(mode && range === 'one'));
+    $('dsCustomWrap').classList.toggle('hidden', !(mode && range === 'custom'));
+    if(mode && range === 'one'){
+      const recs = recordsFor(mode);
+      const sel = $('dsRec');
+      const keep = sel.value || aiSel.recId;
+      sel.innerHTML = recs.length ? recs.map(r=>'<option value="'+r.id+'">'+r.label+'</option>').join('') : '<option value="">記録がありません</option>';
+      if(recs.some(r=>r.id === keep)) sel.value = keep;
     }
-    adviceBusy = false;
+    const tmp = { mode, range, recId:$('dsRec').value, from:$('dsFrom').value, to:$('dsTo').value };
+    const recs = selectRecords(tmp);
+    $('dsPreview').textContent = !mode ? 'データを付けずに、一般的な相談をします。'
+      : (recs.length ? ('該当 ' + recs.length + '件・合計 ' + recs.reduce((s,r)=>s+r.count,0) + '本をAIに見てもらいます。') : 'この条件に合う記録がありません。');
   }
-  document.getElementById('adviceClose').addEventListener('click', ()=> document.getElementById('adviceOverlay').classList.remove('show'));
-  document.getElementById('adviceCopy').addEventListener('click', async ()=>{
-    try{ await navigator.clipboard.writeText(document.getElementById('adviceText').textContent); showToast('コピーしました'); }
-    catch(e){ showToast('コピーできませんでした'); }
+  function openDataSheet(){
+    $('dsMode').value = aiSel.mode; $('dsRange').value = aiSel.range;
+    $('dsFrom').value = aiSel.from; $('dsTo').value = aiSel.to;
+    $('dsRec').innerHTML = '';
+    dsUpdateVisibility();
+    openSheet('dataSheet');
+  }
+  ['dsMode','dsRange','dsRec','dsFrom','dsTo'].forEach(id=> $(id).addEventListener('change', dsUpdateVisibility));
+  $('dsCancel').addEventListener('click', ()=> closeSheet('dataSheet'));
+  $('dsOk').addEventListener('click', ()=>{
+    aiSel = { mode:$('dsMode').value, range:$('dsRange').value, recId:$('dsRec').value, from:$('dsFrom').value, to:$('dsTo').value };
+    lsSet(SEL_KEY, aiSel);
+    refreshDataChip();
+    closeSheet('dataSheet');
   });
+
+  /* ---------- プロフィール・お手本(IndexedDB) ---------- */
+  function openProfileSheet(){
+    const p = lsGet(PROF_KEY, {}), st = aiSettings();
+    $('pfHand').value = p.hand || ''; $('pfBow').value = p.bow || ''; $('pfNote').value = p.note || '';
+    $('aiUrlInput').value = st.url || ''; $('aiPassInput').value = st.pass || '';
+    renderRefList();
+    openSheet('profileSheet');
+  }
+  function saveProfile(){
+    const ok1 = lsSet(PROF_KEY, { hand:$('pfHand').value, bow:$('pfBow').value, note:$('pfNote').value.trim() });
+    const ok2 = lsSet(AI_KEY, { url:$('aiUrlInput').value.trim().replace(/\/+$/,''), pass:$('aiPassInput').value });
+    showToast(ok1 && ok2 ? '✅ 保存しました' : '⚠ 保存できませんでした');
+    closeSheet('profileSheet');
+  }
+  function idb(){
+    return new Promise((res, rej)=>{
+      if(!window.indexedDB) return rej(new Error('この端末では保存できません'));
+      const r = indexedDB.open('archery-ref', 1);
+      r.onupgradeneeded = ()=> r.result.createObjectStore('refs', { keyPath:'id' });
+      r.onsuccess = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+    });
+  }
+  async function refAll(){
+    try{
+      const db = await idb();
+      return await new Promise((res, rej)=>{ const q = db.transaction('refs').objectStore('refs').getAll(); q.onsuccess = ()=> res(q.result.sort((a,b)=>b.createdAt-a.createdAt)); q.onerror = ()=> rej(q.error); });
+    }catch(e){ return []; }
+  }
+  async function refPut(item){
+    const db = await idb();
+    return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').put(item); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
+  }
+  async function refDel(id){
+    const db = await idb();
+    return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').delete(id); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
+  }
+  async function renderRefList(){
+    const list = await refAll();
+    const el = $('refList');
+    el.innerHTML = '';
+    if(!list.length){ el.innerHTML = '<div class="empty-msg">まだ登録されていません</div>'; return; }
+    list.forEach((r, i)=>{
+      const row = document.createElement('div'); row.className = 'ref-item';
+      const t = document.createElement('span');
+      t.innerHTML = '';
+      t.appendChild(document.createTextNode((i===0 ? '⭐ ' : '') + r.name));
+      const sm = document.createElement('small'); sm.textContent = new Date(r.createdAt).toLocaleDateString('ja-JP') + '・' + r.frames.length + '枚' + (i===0 ? '（比較に使用中）' : '');
+      t.appendChild(sm);
+      const b = document.createElement('button'); b.textContent = '削除';
+      b.addEventListener('click', async ()=>{
+        if(!(await showConfirm('このお手本を削除しますか？'))) return;
+        await refDel(r.id); renderRefList(); refreshCompareToggle();
+      });
+      row.appendChild(t); row.appendChild(b); el.appendChild(row);
+    });
+  }
+
+  /* ---------- 動画 → フレーム ---------- */
+  function waitEvent(el, ev, ms){
+    return new Promise((res, rej)=>{
+      const t = setTimeout(()=>{ el.removeEventListener(ev, ok); rej(new Error('動画を読み込めませんでした（形式が非対応かもしれません）')); }, ms || 15000);
+      function ok(){ clearTimeout(t); res(); }
+      el.addEventListener(ev, ok, { once:true });
+    });
+  }
+  async function extractFrames(file, n){
+    const url = URL.createObjectURL(file);
+    try{
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      await waitEvent(v, 'loadedmetadata');
+      const dur = v.duration;
+      if(!isFinite(dur) || dur <= 0) throw new Error('動画の長さを取得できませんでした');
+      const sc = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+      const g = c.getContext('2d');
+      const frames = [];
+      for(let i=0;i<n;i++){
+        const seeked = waitEvent(v, 'seeked');
+        v.currentTime = Math.min(dur - 0.05, dur * (i + 0.5) / n);
+        await seeked;
+        g.drawImage(v, 0, 0, c.width, c.height);
+        frames.push(c.toDataURL('image/jpeg', 0.7));
+      }
+      return { frames, duration: dur };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  /* ---------- 添付(＋ボタン) ---------- */
+  let attachments = [];   // { id, kind:'video'|'image', name, frames:[dataURL] }
+  let pendingPick = null;
+  function openAttachSheet(){ openSheet('attachSheet'); }
+  function pickAttach(type, purpose){
+    pendingPick = { type, purpose };
+    const f = $('attachFile');
+    f.accept = type === 'video' ? 'video/*' : 'image/*';
+    f.value = '';
+    closeSheet('attachSheet');
+    f.click();
+  }
+  $('attachFile').addEventListener('change', async ()=>{
+    const file = $('attachFile').files && $('attachFile').files[0];
+    if(!file || !pendingPick) return;
+    const { type, purpose } = pendingPick; pendingPick = null;
+    try{
+      showToast(type === 'video' ? '🎬 動画を読み込み中…' : '🖼 写真を読み込み中…');
+      let frames, dur = 0;
+      if(type === 'video'){
+        const r = await extractFrames(file, 8); frames = r.frames; dur = r.duration;
+        if(dur > 40) showToast('動画が長いので、全体から等間隔に8枚だけ使います。1射分に切ると精度が上がります');
+      } else {
+        frames = [ (await loadImageToCanvas(file, 960)).toDataURL('image/jpeg', 0.75) ];
+      }
+      const name = (file.name || (type === 'video' ? '動画' : '写真')).replace(/\.[^.]+$/, '').slice(0, 30);
+      if(purpose === 'ref'){
+        await refPut({ id:'ref' + Date.now(), name, createdAt:Date.now(), frames });
+        showToast('⭐ お手本フォームを登録しました');
+        refreshCompareToggle();
+      } else {
+        attachments.push({ id:'a' + Date.now(), kind:type, name, frames });
+        renderAttachments();
+      }
+    }catch(e){ showToast('⚠ ' + (e.message || '読み込みに失敗しました')); }
+  });
+  function renderAttachments(){
+    const row = $('attachRow');
+    row.innerHTML = '';
+    attachments.forEach(a=>{
+      const chip = document.createElement('div'); chip.className = 'attach-chip';
+      const im = document.createElement('img'); im.src = a.frames[0]; im.alt = '';
+      const tx = document.createElement('div');
+      tx.innerHTML = '<b></b><span></span>';
+      tx.firstChild.textContent = (a.kind === 'video' ? '🎬 ' : '🖼 ') + a.name;
+      tx.lastChild.textContent = a.frames.length + '枚';
+      const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label','添付を外す');
+      x.addEventListener('click', ()=>{ attachments = attachments.filter(z=>z.id !== a.id); renderAttachments(); });
+      chip.appendChild(im); chip.appendChild(tx); chip.appendChild(x);
+      row.appendChild(chip);
+    });
+    refreshCompareToggle();
+  }
+  async function refreshCompareToggle(){
+    const refs = await refAll();
+    $('cmpToggle').classList.toggle('hidden', !(refs.length && attachments.some(a=>a.kind === 'video')));
+  }
+
+  /* ---------- チャット本体 ---------- */
+  let chat = lsGet(CHAT_KEY, []);   // [{role, text}] ※画像は保存しない
+  let chatBusy = false;
+  const chatLog = $('chatLog'), chatInput = $('chatInput'), chatSendBtn = $('chatSend');
+  const SUGGESTIONS = ['このデータの傾向を教えて', '左右・上下の偏りの原因と直し方は？', '前半と後半で崩れていない？', '次の練習メニューを提案して'];
+
+  function escapeHtml(t){ return t.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function addBubble(role, text, opts){
+    opts = opts || {};
+    const b = document.createElement('div');
+    b.className = 'bubble ' + (role === 'user' ? 'me' : 'ai') + (opts.err ? ' err' : '');
+    if(opts.thumbs && opts.thumbs.length){
+      const th = document.createElement('div'); th.className = 'thumbs';
+      opts.thumbs.slice(0,4).forEach(src=>{ const i = document.createElement('img'); i.src = src; i.alt=''; th.appendChild(i); });
+      if(opts.thumbs.length > 4){ const s = document.createElement('span'); s.textContent = '他' + (opts.thumbs.length-4) + '枚'; th.appendChild(s); }
+      b.appendChild(th);
+    }
+    if(opts.html) b.insertAdjacentHTML('beforeend', opts.html);
+    else if(role === 'assistant' && !opts.err){
+      b.insertAdjacentHTML('beforeend', escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'));
+    } else b.appendChild(document.createTextNode(text));
+    chatLog.appendChild(b);
+    return b;
+  }
+  function scrollChatBottom(){ window.scrollTo({ top: document.body.scrollHeight, behavior:'smooth' }); }
+  function renderChat(){
+    chatLog.innerHTML = '';
+    const hello = addBubble('assistant', 'こんにちは！アーチェリーのAIコーチです。\n\n📎 で記録（モード・期間・特定の1回）を選び、＋ から射形の動画も見せられます。着弾の左右・上下の偏りや、前半と後半の変化から、射形のヒントを一緒に考えます。');
+    if(!chat.length){
+      const sg = document.createElement('div'); sg.className = 'suggest';
+      SUGGESTIONS.forEach(t=>{ const bt = document.createElement('button'); bt.textContent = t; bt.addEventListener('click', ()=>{ chatInput.value = t; chatSendMsg(); }); sg.appendChild(bt); });
+      hello.appendChild(sg);
+    }
+    chat.forEach(m=> addBubble(m.role, m.text));
+  }
+  function chatReset(){
+    if(!chat.length && !attachments.length){ showToast('リセットする会話はありません'); return; }
+    showConfirm('会話をリセットしますか？\n（記録データは消えません）', 'リセット').then(ok=>{
+      if(!ok) return;
+      chat = []; attachments = []; lsSet(CHAT_KEY, chat); renderAttachments(); renderChat();
+    });
+  }
+  chatInput.addEventListener('input', ()=>{
+    chatInput.style.height = '48px';
+    chatInput.style.height = Math.min(132, chatInput.scrollHeight) + 'px';
+  });
+  chatInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); chatSendMsg(); } });
+  chatSendBtn.addEventListener('click', chatSendMsg);
+
+  async function chatSendMsg(){
+    if(chatBusy) return;
+    const text = chatInput.value.trim();
+    if(!text && !attachments.length) return;
+    const st = aiSettings();
+    if(!st.url){ showToast('先に「⚙️」でAIサーバーのURLを入力してください'); openProfileSheet(); return; }
+
+    chatBusy = true; chatSendBtn.disabled = true;
+    const sent = attachments; attachments = [];
+    const images = [];
+    sent.forEach(a=> a.frames.forEach((d, i)=>{
+      images.push({ label: a.kind === 'video' ? `今の自分の射形の動画「${a.name}」 フレーム${i+1}/${a.frames.length}（時間順）` : `添付写真「${a.name}」`, data: d.split(',')[1] });
+    }));
+    let refUsed = false;
+    if(sent.some(a=>a.kind === 'video') && $('cmpRef').checked){
+      const refs = await refAll();
+      if(refs[0]){
+        refUsed = true;
+        refs[0].frames.forEach((d,i)=> images.push({ label:`お手本フォーム「${refs[0].name}」 フレーム${i+1}/${refs[0].frames.length}（時間順）`, data:d.split(',')[1] }));
+      }
+    }
+    const note = sent.length ? `【添付: ${sent.map(a=>a.name).join('、')}${refUsed ? '（お手本と比較）' : ''}】` : '';
+    const shown = (text || '（添付を見てください）');
+    chatInput.value = ''; chatInput.style.height = '48px';
+    renderAttachments();
+    if(!chat.length) renderChat();           // 提案ボタンを消す
+    const userBubble = addBubble('user', shown, { thumbs: sent.flatMap(a=>a.frames.slice(0,2)) });
+    chat.push({ role:'user', text: note ? (note + '\n' + shown) : shown });
+    const typing = addBubble('assistant', '', { html:'<span class="typing"><i></i><i></i><i></i></span>' });
+    scrollChatBottom();
+
+    try{
+      const ctx = buildDataContext(aiSel).text;
+      const msgs = chat.slice(-12).map((m, i, arr)=> (i === arr.length-1 && images.length) ? { role:m.role, text:m.text, images } : { role:m.role, text:m.text });
+      const r = await aiPost('/chat', { context: ctx, messages: msgs }, 120000);
+      typing.remove();
+      const reply = r.reply || '(返答を取得できませんでした)';
+      chat.push({ role:'assistant', text:reply });
+      addBubble('assistant', reply);
+    }catch(e){
+      typing.remove(); userBubble.remove();
+      chat.pop();                                   // 失敗した質問は履歴から外す
+      if(e.message !== 'NOCONFIG') addBubble('assistant', '⚠ ' + e.message + '\n（もう一度送ると再試行できます）', { err:true });
+      chatInput.value = text;                       // 文章は戻す
+      attachments = sent; renderAttachments();      // 添付も戻す
+    }
+    chat = chat.slice(-40); lsSet(CHAT_KEY, chat);
+    chatBusy = false; chatSendBtn.disabled = false;
+    scrollChatBottom();
+  }
+  renderChat();
+  refreshDataChip();
 
   /* ---------- Service Worker登録(PWAのオフライン対応) ---------- */
   if('serviceWorker' in navigator){
