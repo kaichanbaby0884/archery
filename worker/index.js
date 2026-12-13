@@ -199,11 +199,12 @@ async function detect(b, env) {
     : `的の中心は(${Math.round(faces[0].x)}, ${Math.round(faces[0].y)})、的面の一番外側の縁までの半径は約${Math.round(r)}pxです。`;
   const prompt =
     `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
-    '的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
+    'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
+    '的が写っている場合は、的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
     '白い枠の外・地面・的の外にある矢は数えない。穴だけで矢がないものは数えない。\n' +
     (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
     '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
-    '形式: {"arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ {"arrows":[],"uncertain":false})';
+    '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
@@ -212,6 +213,7 @@ async function detect(b, env) {
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   let parsed;
   try { parsed = JSON.parse(text.slice(s, e + 1)); } catch { throw new HttpError('AIの結果を読み取れませんでした。もう一度試してください', 502); }
+  if (parsed.is_target === false) throw new HttpError('的が写っていないようです。的全体が写る写真を撮り直してください。', 422, { code: 'not_target' });
   const arrows = (parsed.arrows || [])
     .map(a => ({ x: Number(a.x), y: Number(a.y) }))
     .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.y >= 0 && a.x <= width && a.y <= height)
@@ -233,11 +235,18 @@ const COACH = `あなたは経験豊富なアーチェリーのコーチです�
 - 動画のフレームがあれば、見える範囲(スタンス、姿勢、アンカー、肘や肩の位置、リリース後の姿勢など)を具体的に述べる。お手本があれば違いを比べる。静止画からは動きの速さやタイミングは判断できないと正直に伝え、必要なら撮影角度(真横・真後ろ)や撮り方を提案する。
 - 記録や映像から分からないことは断定せず、必要なら質問する。データが少ないときはその旨を伝える。
 - 怪我や痛みの診断・医療的な助言はしない。痛みがあれば練習を中止して専門家に相談するよう伝える。
+- アーチェリー・練習記録・射形・道具・試合に関係のない話題には、「アーチェリー専用のコーチです」と1〜2文で断り、内容には答えない(長く説明しない)。
 - 長くなりすぎない(目安400〜700字)。要点は箇条書きにし、最後に次の練習で試すことを1〜3個示す。`;
 
 async function chat(b, env) {
   const context = String(b.context || '').slice(0, MAX_CONTEXT);
   let msgs = Array.isArray(b.messages) ? b.messages.slice(-MAX_MESSAGES) : [];
+  // 念のためサーバーでも: 画像・記録データ・会話の続きがなく、アーチェリーと無関係な最初の1通はAIを呼ばない
+  const first = msgs.length === 1 ? String(msgs[0].text || '') : null;
+  if (first !== null && !(Array.isArray(msgs[0].images) && msgs[0].images.length) && !context.includes('【データ】')
+      && !/アーチェリー|弓|矢|的|射|リリース|アンカー|スタンス|サイト|スコア|得点|点|本数|エンド|立|フォーム|姿勢|構え|引き|離し|肩|肘|腕|背中|呼吸|集中|緊張|風|距離|\d+\s*m|練習|記録|傾向|偏り|ばらつき|グルーピング|グループ|ミス|リカーブ|コンパウンド|ベアボウ|ストリング|クリッカー|スコープ|ブレース|動画|写真|データ|コーチ|試合|大会|道具|セッティング|チューニング|ポイント|ゴール|X|ｘ/i.test(first)) {
+    return { reply: 'アーチェリー専用のコーチなので、それ以外のお話にはお答えできません🎯\n記録の見方・射形・練習メニューなど、アーチェリーのことを聞いてください。'.replace(/\\n/g, '\n'), skipped: true };
+  }
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new HttpError('メッセージがありません', 400);
 
