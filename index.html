@@ -618,6 +618,11 @@
   .photo-step{ font-size:15px; font-weight:700; line-height:1.5; margin-bottom:10px; }
   .photo-canvas{ display:block; margin:0 auto 12px; border-radius:10px; max-width:100%; touch-action:manipulation; background:#000; }
   .photo-buttons{ display:grid; grid-template-columns:1fr 1fr 2fr; gap:8px; }
+  .photo-warn{ font-size:13px; line-height:1.5; color:var(--accent); background:var(--card2); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+  .photo-score{ background:var(--card2); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+  .photo-score-row{ display:flex; align-items:center; gap:10px; font-size:14px; margin-top:6px; }
+  .photo-score-row select{ width:90px; min-height:44px; }
+  .photo-score-sum{ font-size:13px; color:var(--sub); margin-top:6px; line-height:1.6; }
   .photo-note{ font-size:12px; color:var(--sub); margin:-4px 0 10px; line-height:1.5; }
   .advice-text{ text-align:left; font-size:15px; line-height:1.8; white-space:pre-wrap; margin-bottom:16px; max-height:60vh; overflow:auto; -webkit-user-select:text; user-select:text; }
   .action-btn.ai{ background:var(--primary); color:#fff; border-color:transparent; }
@@ -1110,7 +1115,13 @@
   <div class="modal-box photo-box">
     <div class="photo-step" id="photoStep"></div>
     <canvas id="photoCanvas" class="photo-canvas"></canvas>
-    <div class="photo-note">写真はこの画面を閉じると破棄されます（保存しません）。</div>
+    <div class="photo-warn hidden" id="photoWarn">⚠ 矢が密集・重なっている可能性があります。写真を見て、点を足したり消したりして確認してください。</div>
+    <div class="photo-score hidden" id="photoScoreBox">
+      <label class="cmp-toggle"><input type="checkbox" id="photoScoreOn" checked> 点数も入力する（的の外・見つからない矢は M）</label>
+      <div class="photo-score-row">打った本数 <select id="photoShots" class="field"></select></div>
+      <div class="photo-score-sum" id="photoScoreSum"></div>
+    </div>
+    <div class="photo-note">的紙の白い四角い枠の内側の矢だけを読み取ります。写真はこの画面を閉じると破棄されます（保存しません）。</div>
     <div class="photo-buttons">
       <button class="modal-btn cancel" id="photoCancel">閉じる</button>
       <button class="modal-btn cancel" id="photoRedo">やり直す</button>
@@ -1186,7 +1197,7 @@
 
     <label class="field-label">お手本フォーム（きれいに打てている動画）</label>
     <div id="refList"></div>
-    <div class="target-hint" style="text-align:left;margin:4px 0 0">登録は画面の「＋」→「お手本フォームとして登録」から。最新の1つが比較に使われます。</div>
+    <div class="target-hint" style="text-align:left;margin:4px 0 0">登録は画面の「＋」→「お手本フォームとして登録」から。3つまで保存し、4つ目からは古いものが自動で消えます。比較に使うのは「⭐」のものです。</div>
 
     <label class="field-label" for="aiUrlInput">AIサーバーのURL</label>
     <input id="aiUrlInput" class="field" type="url" placeholder="https://….workers.dev" autocapitalize="off" autocomplete="off">
@@ -3312,12 +3323,12 @@
 
   /* ---------- 写真 → 着弾マーク ---------- */
   const PHOTO_TARGETS = {
-    '6':  { tri:false, marks:()=> current6.marks,       max:()=> MAX_ARROWS6,       done: async()=>{ render6();  await saveData6(); } },
-    '36': { tri:false, marks:()=> currentEndMarks36(),  max:()=> ARROWS_PER_END,    done: async()=>{ render36(); await saveData36(); } },
-    '72': { tri:false, marks:()=> currentEndMarks72(),  max:()=> ARROWS_PER_END,    done: async()=>{ render72(); await saveData72(); } },
-    'indoor': { tri:true, marks:()=> currentEndMarksIn(), max:()=> ARROWS_PER_ENDIn, done: async()=>{ renderIn(); await saveDataIn(); } }
+    '6':  { tri:false, arrows:()=> current6.arrows, marks:()=> current6.marks,       max:()=> MAX_ARROWS6,       done: async()=>{ render6();  await saveData6(); } },
+    '36': { tri:false, arrows:()=> currentEndArrows36(), marks:()=> currentEndMarks36(),  max:()=> ARROWS_PER_END,    done: async()=>{ render36(); await saveData36(); } },
+    '72': { tri:false, arrows:()=> currentEndArrows72(), marks:()=> currentEndMarks72(),  max:()=> ARROWS_PER_END,    done: async()=>{ render72(); await saveData72(); } },
+    'indoor': { tri:true, arrows:()=> currentEndArrowsIn(), marks:()=> currentEndMarksIn(), max:()=> ARROWS_PER_ENDIn, done: async()=>{ renderIn(); await saveDataIn(); } }
   };
-  const photo = { mode:null, tri:false, src:null, step:'', cx:0, cy:0, ex:0, ey:0, r:0, pts:[], busy:false };
+  const photo = { mode:null, tri:false, src:null, full:null, uncertain:false, step:'', cx:0, cy:0, ex:0, ey:0, r:0, pts:[], busy:false };
   const photoCv = $('photoCanvas');
   const photoInput = $('photoInput');
   const photoGo = $('photoGo');
@@ -3350,19 +3361,24 @@
     const f = photoInput.files && photoInput.files[0];
     if(!f) return;
     try{
-      photo.src = await loadImageToCanvas(f, 1280);
+      photo.full = await loadImageToCanvas(f, 2400);     // 読み取り用(高解像度)
+      const sc = Math.min(1, 1280 / Math.max(photo.full.width, photo.full.height));
+      const c = document.createElement('canvas');          // 画面表示用
+      c.width = Math.round(photo.full.width * sc); c.height = Math.round(photo.full.height * sc);
+      c.getContext('2d').drawImage(photo.full, 0, 0, c.width, c.height);
+      photo.src = c;
       photoStart();
     }catch(e){ showToast('⚠ ' + e.message); }
   });
 
   function photoStart(){
-    photo.step = 'center'; photo.pts = []; photo.busy = false; photo.r = 0;
+    photo.step = 'center'; photo.pts = []; photo.busy = false; photo.r = 0; photo.uncertain = false;
     $('photoOverlay').classList.add('show');
     photoRender();
   }
   function photoClose(){
     $('photoOverlay').classList.remove('show');
-    photo.src = null; photo.pts = []; photo.busy = false;   // 写真は破棄
+    photo.src = null; photo.full = null; photo.pts = []; photo.busy = false;   // 写真は破棄
     photoCv.width = photoCv.height = 1;
   }
   // 3スポット用: 上の的と下の的の中心から、3つの的面の中心・半径を求める
@@ -3414,7 +3430,39 @@
       photoGo.disabled = photo.pts.length === 0;
     }
     if(photo.busy){ photoGo.textContent = '読み取り中…'; photoGo.disabled = true; }
+    photoReviewExtras();
   }
+  // 確認画面: 密集の警告と、点数入力(足りない分はM)の設定
+  function photoReviewExtras(){
+    const review = photo.step === 'review' && !photo.busy;
+    $('photoWarn').classList.toggle('hidden', !(review && photo.uncertain));
+    const box = $('photoScoreBox');
+    const t = PHOTO_TARGETS[photo.mode];
+    const canScore = review && t && t.arrows().length === 0;
+    box.classList.toggle('hidden', !review);
+    if(!review) return;
+    const on = $('photoScoreOn'), sel = $('photoShots');
+    on.parentElement.classList.toggle('hidden', !canScore);
+    sel.parentElement.classList.toggle('hidden', !canScore || !on.checked);
+    if(!canScore){
+      $('photoScoreSum').textContent = 'この立にはすでに点数が入力されているため、着弾位置のマークだけ追加します。';
+      return;
+    }
+    const cap = t.max();
+    if(sel.options.length !== cap){
+      sel.innerHTML = '';
+      for(let i=1;i<=cap;i++){ const o = document.createElement('option'); o.value = i; o.textContent = i + '本'; sel.appendChild(o); }
+      sel.value = cap;
+    }
+    if(!on.checked){ $('photoScoreSum').textContent = '着弾位置のマークだけ追加します（点数は自分で入力）。'; return; }
+    const shots = +sel.value;
+    const list = photo.pts.slice(0, shots).map(photoScoreOf);
+    const miss = list.filter(x=>x.label === '0').length + Math.max(0, shots - photo.pts.length);
+    $('photoScoreSum').textContent = '見つかった矢 ' + photo.pts.length + '本 → ' + list.map(x=>x.label==='0'?'M':x.label).join(' ') +
+      (shots > photo.pts.length ? ' ＋ M×' + (shots - photo.pts.length) + '（見つからなかった分）' : '') +
+      '／ M合計 ' + miss + '本' + (photo.pts.length > shots ? '（多い分は無視）' : '');
+  }
+  ['photoScoreOn','photoShots'].forEach(id=> $(id).addEventListener('change', photoReviewExtras));
   photoCv.addEventListener('click', (e)=>{
     if(photo.busy || !photo.src) return;
     const rect = photoCv.getBoundingClientRect();
@@ -3439,43 +3487,87 @@
   photoRedo.addEventListener('click', ()=>{ photo.step = 'center'; photo.pts = []; photo.r = 0; photoRender(); });
   $('photoCancel').addEventListener('click', photoClose);
 
-  // 写真上の点 → 的ウィジェット上の0〜1の位置
-  function photoPointToMark(p){
-    const clamp = v => Math.min(1, Math.max(0, v));
-    if(!photo.tri){
-      return { x: clamp(0.5 + (p.x - photo.cx) / photo.r * 0.48), y: clamp(0.5 + (p.y - photo.cy) / photo.r * 0.48) };
-    }
-    // 3スポット(縦長)。上下方向を軸に、傾きがあっても座標を合わせる。的の高さ=600単位、幅=200単位、半径=96単位
+  // 写真上の点 → 的面の中の位置(半径=1の単位)。3スポットは一番近い的面を基準にする
+  function photoLocal(p){
+    if(!photo.tri) return { fx:(p.x - photo.cx) / photo.r, fy:(p.y - photo.cy) / photo.r, k:0 };
     const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy, d = Math.hypot(dx, dy);
-    const ux = dx / d, uy = dy / d;           // 上→下の単位ベクトル
-    const vx = uy, vy = -ux;                  // 右向きの単位ベクトル
-    const unit = d / 400;                     // 1単位あたりのピクセル
+    const ux = dx / d, uy = dy / d, vx = uy, vy = -ux;      // 上→下 / 右 の単位ベクトル
+    const unit = d / 400;                                   // 1単位(的の高さ=600単位)あたりのpx
     const mx = (photo.cx + photo.ex) / 2, my = (photo.cy + photo.ey) / 2;
-    const along = ((p.x - mx) * ux + (p.y - my) * uy) / unit;
+    const along = 300 + ((p.x - mx) * ux + (p.y - my) * uy) / unit;   // 0〜600
     const across = ((p.x - mx) * vx + (p.y - my) * vy) / unit;
-    return { x: clamp((100 + across) / 200), y: clamp((300 + along) / 600) };
+    const k = Math.min(2, Math.max(0, Math.round((along - 100) / 200)));
+    return { fx: across / 96, fy: (along - (100 + 200*k)) / 96, k };
+  }
+  // 点数(的の外・白枠の中の的外は M)
+  function photoScoreOf(p){
+    const l = photoLocal(p), d = Math.hypot(l.fx, l.fy);
+    const ring = photo.tri ? 0.2 : 0.1;                     // 1点分のリング幅(半径=1)
+    if(d > 1) return { label:'0', value:0 };
+    if(d <= (photo.tri ? 0.1 : 0.05)) return { label:'X', value:10 };
+    const sc = 11 - Math.ceil(d / ring);
+    return sc <= 0 ? { label:'0', value:0 } : { label:String(sc), value:sc };
+  }
+  // 的ウィジェット上の0〜1の位置(的の外は縁にそろえる)
+  function photoPointToMark(p){
+    let { fx, fy, k } = photoLocal(p);
+    const d = Math.hypot(fx, fy);
+    if(d > 0.97){ fx *= 0.97 / d; fy *= 0.97 / d; }
+    const clamp = v => Math.min(1, Math.max(0, v));
+    if(!photo.tri) return { x: clamp(0.5 + fx * 0.48), y: clamp(0.5 + fy * 0.48) };
+    return { x: clamp((100 + fx * 96) / 200), y: clamp((100 + 200*k + fy * 96) / 600) };
+  }
+  // 読み取り用: 的の周りだけを切り出して(解像度を稼ぐ)送る
+  function photoCrop(){
+    const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
+    const m = photo.r * 1.25;
+    const x0 = Math.max(0, Math.min(...faces.map(f=>f.x)) - m), x1 = Math.min(photo.src.width,  Math.max(...faces.map(f=>f.x)) + m);
+    const y0 = Math.max(0, Math.min(...faces.map(f=>f.y)) - m), y1 = Math.min(photo.src.height, Math.max(...faces.map(f=>f.y)) + m);
+    const sf = photo.full.width / photo.src.width;           // 表示用→高解像度
+    const w = (x1 - x0) * sf, h = (y1 - y0) * sf;
+    const k = Math.min(1, 1280 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(photo.full, x0*sf, y0*sf, w, h, 0, 0, c.width, c.height);
+    const f = sf * k;                                        // 表示用座標 → 切り出し画像の座標
+    return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photo.r * f };
   }
   photoGo.addEventListener('click', async ()=>{
     if(photo.step === 'ready'){
       photo.busy = true; photoRender();
       try{
-        const b64 = photo.src.toDataURL('image/jpeg', 0.85).split(',')[1];
-        const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
-        const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:photo.src.width, height:photo.src.height, faces, r:photo.r });
-        photo.pts = (r.arrows || []).map(a=>({x:a.x, y:a.y}));
+        const cr = photoCrop();
+        const b64 = cr.canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+        const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
+                                            faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
+        photo.pts = (r.arrows || []).map(a=>({ x: cr.x0 + a.x / cr.f, y: cr.y0 + a.y / cr.f }));
+        photo.uncertain = !!r.uncertain;
         photo.step = 'review';
       }catch(e){ aiErrorToast(e); }
       photo.busy = false; photoRender();
     } else if(photo.step === 'review'){
       const t = PHOTO_TARGETS[photo.mode];
+      const canScore = t.arrows().length === 0 && $('photoScoreOn').checked;
       const marks = t.marks();
       const room = Math.max(0, t.max() - marks.length);
-      const conv = photo.pts.map(photoPointToMark);
+      let pts = photo.pts;
+      let missAdded = 0;
+      if(canScore){
+        const shots = +$('photoShots').value;
+        pts = pts.slice(0, shots);
+        const arrows = t.arrows();
+        pts.forEach(p=> arrows.push(photoScoreOf(p)));
+        missAdded = shots - pts.length;
+        for(let i=0;i<missAdded;i++) arrows.push({ label:'0', value:0 });
+      }
+      const conv = pts.map(photoPointToMark);
       const add = conv.slice(0, room);
       add.forEach(m=> marks.push(m));
       photoClose();
       await t.done();
-      showToast(conv.length > room ? ('マークは最大' + t.max() + '個のため、' + add.length + '個だけ追加しました') : ('✅ ' + add.length + '個のマークを追加しました'));
+      showToast(canScore
+        ? ('✅ ' + pts.length + '本を読み取り' + (missAdded ? '、M×' + missAdded + 'を追加' : '') + 'しました')
+        : (conv.length > room ? ('マークは最大' + t.max() + '個のため、' + add.length + '個だけ追加しました') : ('✅ ' + add.length + '個のマークを追加しました')));
     }
   });
 
@@ -3708,28 +3800,44 @@
     const db = await idb();
     return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').put(item); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
   }
+  const REF_USE_KEY = 'archery-ref-use', REF_MAX = 3;
+  async function refTrim(){   // 3つまで。古いものから自動で消す
+    const all = await refAll();
+    for(const r of all.slice(REF_MAX)) await refDel(r.id);
+  }
+  async function refSelected(){
+    const all = await refAll();
+    const id = lsGet(REF_USE_KEY, '');
+    return all.find(r=>r.id === id) || all[0] || null;
+  }
   async function refDel(id){
     const db = await idb();
     return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').delete(id); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
   }
   async function renderRefList(){
     const list = await refAll();
+    const useId = (await refSelected() || {}).id;
     const el = $('refList');
     el.innerHTML = '';
     if(!list.length){ el.innerHTML = '<div class="empty-msg">まだ登録されていません</div>'; return; }
-    list.forEach((r, i)=>{
+    list.forEach(r=>{
       const row = document.createElement('div'); row.className = 'ref-item';
       const t = document.createElement('span');
-      t.innerHTML = '';
-      t.appendChild(document.createTextNode((i===0 ? '⭐ ' : '') + r.name));
-      const sm = document.createElement('small'); sm.textContent = new Date(r.createdAt).toLocaleDateString('ja-JP') + '・' + r.frames.length + '枚' + (i===0 ? '（比較に使用中）' : '');
+      t.appendChild(document.createTextNode((r.id === useId ? '⭐ ' : '') + r.name));
+      const sm = document.createElement('small'); sm.textContent = new Date(r.createdAt).toLocaleDateString('ja-JP') + '・' + r.frames.length + '枚' + (r.id === useId ? '（比較に使用中）' : '');
       t.appendChild(sm);
+      row.appendChild(t);
+      if(r.id !== useId){
+        const u = document.createElement('button'); u.textContent = '使う'; u.style.cssText = 'border-color:var(--primary);color:var(--primary)';
+        u.addEventListener('click', ()=>{ lsSet(REF_USE_KEY, r.id); renderRefList(); });
+        row.appendChild(u);
+      }
       const b = document.createElement('button'); b.textContent = '削除';
       b.addEventListener('click', async ()=>{
         if(!(await showConfirm('このお手本を削除しますか？'))) return;
         await refDel(r.id); renderRefList(); refreshCompareToggle();
       });
-      row.appendChild(t); row.appendChild(b); el.appendChild(row);
+      row.appendChild(b); el.appendChild(row);
     });
   }
 
@@ -3792,8 +3900,11 @@
       }
       const name = (file.name || (type === 'video' ? '動画' : '写真')).replace(/\.[^.]+$/, '').slice(0, 30);
       if(purpose === 'ref'){
-        await refPut({ id:'ref' + Date.now(), name, createdAt:Date.now(), frames });
-        showToast('⭐ お手本フォームを登録しました');
+        const rid = 'ref' + Date.now();
+        await refPut({ id:rid, name, createdAt:Date.now(), frames });
+        await refTrim();
+        lsSet(REF_USE_KEY, rid);
+        showToast('⭐ お手本フォームを登録しました（3つまで。古いものから自動で消えます）');
         refreshCompareToggle();
       } else {
         attachments.push({ id:'a' + Date.now(), kind:type, name, frames });
@@ -3887,10 +3998,10 @@
     }));
     let refUsed = false;
     if(sent.some(a=>a.kind === 'video') && $('cmpRef').checked){
-      const refs = await refAll();
-      if(refs[0]){
+      const ref = await refSelected();
+      if(ref){
         refUsed = true;
-        refs[0].frames.forEach((d,i)=> images.push({ label:`お手本フォーム「${refs[0].name}」 フレーム${i+1}/${refs[0].frames.length}（時間順）`, data:d.split(',')[1] }));
+        ref.frames.forEach((d,i)=> images.push({ label:`お手本フォーム「${ref.name}」 フレーム${i+1}/${ref.frames.length}（時間順）`, data:d.split(',')[1] }));
       }
     }
     const note = sent.length ? `【添付: ${sent.map(a=>a.name).join('、')}${refUsed ? '（お手本と比較）' : ''}】` : '';
