@@ -12,9 +12,9 @@ put() { # 名前 説明
   if [ -n "$val" ]; then printf "%s" "$val" | wrangler secret put "$1" >/dev/null && echo "  ✓ $1 を登録しました"; fi
 }
 put APP_PASS           "合言葉(アプリの「AIコーチ→⚙️」にも同じものを入れます) ※必須"
-put GEMINI_API_KEY     "Gemini のAPIキー (Google AI Studio)"
+put GEMINI_API_KEY     "Gemini のAPIキー (Google AI Studio)(複数ならカンマ区切り)"
 put GLM_API_KEY        "GLM のAPIキー (open.bigmodel.cn)"
-put OPENROUTER_API_KEY "OpenRouter のAPIキー"
+put OPENROUTER_API_KEY "OpenRouter のAPIキー(複数ある場合はカンマ区切りで)"
 put ANTHROPIC_API_KEY  "Claude のAPIキー(有料・任意)"
 put DEEPSEEK_API_KEY   "DeepSeek のAPIキー(有料・任意)"
 

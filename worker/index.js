@@ -59,7 +59,11 @@ const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTE
 // 試す順番(キーが登録されているものだけ)
 // task: 'detect'(写真から矢の位置) / 'chat'(アドバイス)。用途ごとに順番を変えられる
 const chain = (env, task) => ((task === 'detect' && env.DETECT_PROVIDERS) || (task === 'chat' && env.CHAT_PROVIDERS) || env.PROVIDERS || env.PROVIDER || 'anthropic').split(',').map(x => x.trim().toLowerCase())
-  .filter(p => KEYS[p] && env[KEYS[p]]);
+  
+  .filter(p => keysOf(env, p).length);
+// キーはカンマ(または空白)区切りで複数登録できる。例: sk-or-aaa,sk-or-bbb
+const keysOf = (env, p) => String(env[KEYS[p]] || '').split(/[\s,]+/).filter(Boolean);
+let rr = 0;   // 複数キーを順番に使って負荷を分ける
 const canSeeImages = env => chain(env, 'detect').some(p => p !== 'deepseek');
 
 const cooldown = new Map();          // 上限に達したAIを少しの間とばす(同じWorkerが生きている間だけ有効)
@@ -73,24 +77,35 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
   for (const p of chain(env, opts.task)) {
     if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
     if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
-    if ((cooldown.get(p) || 0) > Date.now()) { quotaHit = true; continue; }
-    try {
-      if (p === 'gemini') return await gemini(env, system, messages, maxTokens, opts);
-      if (p === 'anthropic') return await anthropic(env, system, messages, maxTokens);
-      if (p === 'glm') return await openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
-        nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
-      if (p === 'openrouter') return await openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
-        env.OPENROUTER_MODEL || 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
-      if (p === 'deepseek') return await openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
-        env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
-    } catch (e) {
-      if (e.quota) { cooldown.set(p, Date.now() + COOLDOWN_MS); quotaHit = true; }
-      lastErr = e;                                     // 次のAIを試す
+    const keys = keysOf(env, p);
+    const start = rr++ % keys.length;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[(start + i) % keys.length];
+      const cdKey = p + ':' + key.slice(-8);
+      if ((cooldown.get(cdKey) || 0) > Date.now()) { quotaHit = true; continue; }
+      const e2 = { ...env, [KEYS[p]]: key };
+      try {
+        return await callProvider(p, e2, nImg, system, messages, maxTokens, opts);
+      } catch (e) {
+        if (e.quota) { cooldown.set(cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; }
+        lastErr = e;                                   // 次のキー/AIを試す
+      }
     }
   }
   if (quotaHit) throw new HttpError('いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。', 503, { code: 'busy' });
   if (!lastErr && skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
   throw lastErr || new HttpError('使えるAIがありません', 500);
+}
+
+function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
+  if (p === 'gemini') return gemini(env, system, messages, maxTokens, opts);
+  if (p === 'anthropic') return anthropic(env, system, messages, maxTokens);
+  if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
+    nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
+  if (p === 'openrouter') return openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
+    env.OPENROUTER_MODEL || 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+  return openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
+    env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
 }
 
 function failure(name, res) {
