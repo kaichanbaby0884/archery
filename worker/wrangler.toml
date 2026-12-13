@@ -6,4 +6,7 @@ compatibility_date = "2025-01-01"
 [vars]
 # 試す順番。上限に達したら次へ自動で切り替わります(キーを登録したものだけ使われます)
 PROVIDERS = "gemini,glm,openrouter"
+# 用途別(任意)。写真の矢の位置はGLM優先、アドバイス(複数画像の動画フレーム)はGemini優先
+DETECT_PROVIDERS = "glm,gemini,openrouter"
+CHAT_PROVIDERS = "gemini,openrouter,glm"
 # ALLOWED_ORIGIN = "https://あなたのアプリのURL"

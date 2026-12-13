@@ -21,7 +21,13 @@ APIキーをアプリに入れないため、このサーバーが代わりにAn
 - 無料枠のデータはAIの改善に使われることがあります。気になる場合は有料のAIを選んでください。
 - GLM・OpenRouterの呼び出しは、公式ドキュメントをもとにした設定です。実際のキーで動作確認してから使ってください。
 
+## 用途別の順番
+- 写真から矢の位置を読む(`DETECT_PROVIDERS`): 既定は `glm → gemini → openrouter`
+- アドバイスのチャット(`CHAT_PROVIDERS`): 既定は `gemini → openrouter → glm`(動画フレームなど複数画像を読めるAIを先頭に)
+
 ## セットアップ(最初の1回)
+一括で行うなら、手元のパソコンで `bash worker/setup.sh` を実行すると、キーを順に聞かれて登録・公開までします(使わないAIは空Enterでとばせます)。
+手動で行う場合は次のとおりです。
 ```bash
 cd worker
 npm i -g wrangler
@@ -32,6 +38,10 @@ wrangler secret put APP_PASS             # 自分で決めた合言葉(アプリ
 wrangler deploy
 ```
 表示された `https://archery-ai-proxy.xxx.workers.dev` を、アプリの「AIコーチ」→「⚙️」に入力します。
+
+## APIキーの扱い
+- キーは **チャットや画面共有で他人(AIを含む)に渡さず**、`wrangler secret put`(またはsetup.sh)で自分で登録してください。
+- アプリのコードやGitHubにキーを書かないでください。漏れたと思ったら、各サービスの画面でキーを削除して作り直します。
 
 ## 注意
 - `APP_PASS` を知っている人だけが使えます。他人に教えないでください(使われた分はあなたのAPI料金になります)。

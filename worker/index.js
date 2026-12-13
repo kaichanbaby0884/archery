@@ -7,6 +7,7 @@
 //   openrouter  無料モデルあり           Secret: OPENROUTER_API_KEY  (OPENROUTER_MODEL 既定 google/gemma-3-27b-it:free)
 //   deepseek    有料・文章のみ           Secret: DEEPSEEK_API_KEY    (DEEPSEEK_MODEL 既定 deepseek-chat)
 //   anthropic   有料・画像OK             Secret: ANTHROPIC_API_KEY   (ANTHROPIC_MODEL 既定 claude-sonnet-5-5)
+// 用途別の順番: DETECT_PROVIDERS(写真読み取り) / CHAT_PROVIDERS(アドバイス)。未設定なら PROVIDERS を使います。
 // 共通 Secret: APP_PASS ／ 任意 Vars: ALLOWED_ORIGIN
 //
 // エンドポイント
@@ -38,7 +39,7 @@ export default {
     if (!env.APP_PASS || req.headers.get('X-App-Pass') !== env.APP_PASS) {
       return json({ error: 'パスフレーズが違います' }, 401);
     }
-    if (!chain(env).length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
+    if (!chain(env, 'detect').length && !chain(env, 'chat').length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
 
     let body;
     try { body = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
@@ -56,9 +57,10 @@ export default {
 
 const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
 // 試す順番(キーが登録されているものだけ)
-const chain = env => (env.PROVIDERS || env.PROVIDER || 'anthropic').split(',').map(x => x.trim().toLowerCase())
+// task: 'detect'(写真から矢の位置) / 'chat'(アドバイス)。用途ごとに順番を変えられる
+const chain = (env, task) => ((task === 'detect' && env.DETECT_PROVIDERS) || (task === 'chat' && env.CHAT_PROVIDERS) || env.PROVIDERS || env.PROVIDER || 'anthropic').split(',').map(x => x.trim().toLowerCase())
   .filter(p => KEYS[p] && env[KEYS[p]]);
-const canSeeImages = env => chain(env).some(p => p !== 'deepseek');
+const canSeeImages = env => chain(env, 'detect').some(p => p !== 'deepseek');
 
 const cooldown = new Map();          // 上限に達したAIを少しの間とばす(同じWorkerが生きている間だけ有効)
 const COOLDOWN_MS = 10 * 60 * 1000;
@@ -68,7 +70,7 @@ const countImages = msgs => msgs.reduce((n, m) => n + m.parts.filter(x => x.type
 async function llm(env, system, messages, maxTokens, opts = {}) {
   const nImg = countImages(messages);
   let quotaHit = false, lastErr = null, skippedForImages = false;
-  for (const p of chain(env)) {
+  for (const p of chain(env, opts.task)) {
     if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
     if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
     if ((cooldown.get(p) || 0) > Date.now()) { quotaHit = true; continue; }
@@ -189,7 +191,7 @@ async function detect(b, env) {
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
-  }], 800, { json: true });
+  }], 800, { json: true, task: 'detect' });
 
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   let parsed;
@@ -240,6 +242,6 @@ async function chat(b, env) {
   });
 
   const system = COACH + (context ? `\n\n<data>\n${context}\n</data>` : '\n\n(選手はデータを選んでいません。一般的な質問として答えてください)');
-  const reply = await llm(env, system, out, 1500);
+  const reply = await llm(env, system, out, 1500, { task: 'chat' });
   return { reply: reply.trim() };
 }
