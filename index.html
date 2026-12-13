@@ -11,192 +11,261 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="アーチェリー得点">
-<meta name="theme-color" content="#0f1420">
+<meta name="theme-color" content="#0e1320" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
 
 <style>
   :root{
-    --bg:#0f1420;
-    --card:#1a2233;
-    --card2:#212b40;
-    --accent:#ffb703;
-    --accent2:#219ebc;
-    --text:#f2f4f8;
-    --sub:#8b93a7;
-    --danger:#e63946;
-    --gold:#ffd166;
+    --bg:#0e1320;
+    --bg-blur:rgba(14,19,32,0.88);
+    --card:#172033;
+    --card2:#1f2a42;
+    --line:#2a3752;
+    --text:#eef1f7;
+    --sub:#a3adc2;
+    --sub2:#7f8aa3;
+    --primary:#2b8fd8;
+    --primary-text:#fff;
+    --accent:#ffc233;
+    --danger:#ff6b6b;
+    --danger-bg:#c93a45;
     --green:#2a9d8f;
+    --shadow:0 2px 10px rgba(0,0,0,0.25);
+    --ring-gold:#f7c600;  --ring-gold-t:#3a2b00;
+    --ring-red:#d9453d;   --ring-red-t:#fff;
+    --ring-blue:#2a7fd0;  --ring-blue-t:#fff;
+    --ring-black:#2b2f3a; --ring-black-t:#fff;
+    --ring-white:#eceae2; --ring-white-t:#222;
+    --ring-miss:#3a4258;  --ring-miss-t:#cfd5e3;
+    color-scheme:dark;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f2f4f8;
+      --bg-blur:rgba(242,244,248,0.9);
+      --card:#ffffff;
+      --card2:#eaeef5;
+      --line:#d8deea;
+      --text:#1a2233;
+      --sub:#566079;
+      --sub2:#7b859c;
+      --primary:#1767b3;
+      --accent:#b36b00;
+      --danger:#c62f3a;
+      --danger-bg:#c62f3a;
+      --green:#1f8a7d;
+      --shadow:0 1px 6px rgba(20,30,60,0.10);
+      --ring-white:#f4f2ea;
+      --ring-miss:#d6dbe7; --ring-miss-t:#445;
+      color-scheme:light;
+    }
   }
   *{box-sizing:border-box;}
   html,body{
     margin:0;padding:0;
     background:var(--bg);
     color:var(--text);
-    font-family:"Hiragino Sans","Yu Gothic",sans-serif;
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
     -webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;
     user-select:none;
+    -webkit-text-size-adjust:100%;
   }
+  button{ font-family:inherit; cursor:pointer; touch-action:manipulation; }
+  button:focus-visible, summary:focus-visible, textarea:focus-visible{
+    outline:3px solid var(--accent);
+    outline-offset:2px;
+  }
+  textarea, input{ -webkit-user-select:text; user-select:text; }
   .wrap{
     max-width:480px;
     margin:0 auto;
-    padding:calc(16px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
     position:relative;
   }
+
+  /* ---- ヘッダー(固定)：タイトル・保存状態・モード切り替え ---- */
+  .app-header{
+    position:sticky; top:0; z-index:20;
+    margin:0 -16px 14px;
+    padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background:var(--bg-blur);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .title-row{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:8px; margin-bottom:8px;
+  }
   h1{
-    font-size:19px;
-    text-align:center;
-    margin:12px 0 4px;
-    letter-spacing:1px;
+    font-size:17px;
+    margin:0;
+    font-weight:800;
+    letter-spacing:.5px;
   }
   .save-status{
-    text-align:center;
-    font-size:11px;
+    font-size:12px;
     color:var(--sub);
-    margin-bottom:10px;
-    min-height:14px;
+    min-height:16px;
+    white-space:nowrap;
   }
   .mode-switch{
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px;
-    margin-bottom:16px;
+    grid-template-columns:repeat(5,1fr);
+    gap:4px;
     background:var(--card);
-    padding:5px;
+    padding:4px;
     border-radius:14px;
+    border:1px solid var(--line);
   }
   .mode-btn{
-    padding:10px 4px;
+    padding:10px 2px;
+    min-height:44px;
     border:none;
     border-radius:10px;
     background:transparent;
     color:var(--sub);
     font-size:13px;
     font-weight:700;
+    line-height:1.2;
   }
   .mode-btn.active{
-    background:var(--accent2);
-    color:#fff;
+    background:var(--primary);
+    color:var(--primary-text);
+    box-shadow:var(--shadow);
   }
-  .mode-btn:last-child:nth-child(odd){ grid-column:1/-1; }
+  .mode-caption{
+    font-size:12px; color:var(--sub);
+    text-align:center; margin-top:6px;
+  }
   .spot-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
-  .spot-label{ font-size:12px; color:var(--sub); width:100%; }
-  .spot-row .distance-btn{ flex:1; min-width:140px; }
+  .spot-label{ font-size:13px; color:var(--sub); width:100%; text-align:center; }
   .hidden{ display:none !important; }
 
+  /* ---- 集計 ---- */
   .stats{
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
+    grid-template-columns:repeat(4,1fr);
+    gap:8px;
     margin-bottom:12px;
   }
+  .stats.two{ grid-template-columns:1fr 1fr; }
   .stat-card{
     background:var(--card);
+    border:1px solid var(--line);
     border-radius:14px;
-    padding:14px;
+    padding:10px 4px;
     text-align:center;
+    min-width:0;
   }
   .stat-card.total{
     grid-column:1 / -1;
-    background:linear-gradient(135deg,#22304a,#16202f);
-    border:1px solid #2c3a54;
+    padding:14px;
+    background:linear-gradient(135deg,var(--card2),var(--card));
   }
   .stat-label{
-    font-size:12px;
+    font-size:11px;
     color:var(--sub);
-    margin-bottom:4px;
+    margin-bottom:2px;
+    white-space:nowrap;
   }
   .stat-value{
-    font-size:26px;
-    font-weight:700;
+    font-size:19px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
   }
+  .stats.two .stat-value{ font-size:24px; }
+  .total .stat-label{ font-size:13px; }
   .total .stat-value{
-    font-size:42px;
+    font-size:46px;
+    line-height:1.1;
     color:var(--accent);
   }
   .session-time{
     font-size:12px;
     color:var(--sub);
     text-align:center;
-    margin:-2px 0 6px;
-    min-height:14px;
+    min-height:0;
   }
+  .session-time:empty{ display:none; }
+
+  /* ---- 距離 ---- */
+  .distance-row{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:6px;
+    margin-bottom:14px;
+    background:var(--card);
+    border:1px solid var(--line);
+    padding:4px;
+    border-radius:14px;
+  }
+  .distance-btn{
+    padding:10px 0;
+    min-height:44px;
+    border:none;
+    border-radius:10px;
+    background:transparent;
+    color:var(--sub);
+    font-size:15px;
+    font-weight:700;
+  }
+  .distance-btn.active{
+    background:var(--primary);
+    color:var(--primary-text);
+  }
+  .distance-btn:active{ transform:scale(0.96); }
+
+  /* ---- 進み具合 ---- */
   .end-progress{
     background:var(--card);
+    border:1px solid var(--line);
     border-radius:14px;
-    padding:12px 14px;
-    margin-bottom:12px;
+    padding:12px 12px 10px;
+    margin-bottom:14px;
     text-align:center;
   }
   .end-progress-title{
-    font-size:13px;
+    font-size:12px;
     color:var(--sub);
-    margin-bottom:6px;
+    margin-bottom:8px;
   }
   .end-dots{
     display:flex;
     justify-content:center;
+    flex-wrap:wrap;
     gap:6px;
-    margin-bottom:6px;
+    margin-bottom:8px;
   }
   .end-dot{
-    width:26px;
-    height:26px;
+    width:26px; height:26px;
     border-radius:50%;
     background:var(--card2);
     color:var(--sub);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:11px;
-    font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700;
   }
-  .end-dot.done{
-    background:var(--green);
-    color:#fff;
-  }
-  .end-dot.active{
-    background:var(--accent);
-    color:#3a2b00;
-  }
+  .end-dot.done{ background:var(--green); color:#fff; }
+  .end-dot.active{ background:var(--accent); color:#2b2000; box-shadow:0 0 0 3px rgba(255,194,51,0.35); }
   .end-count-text{
-    font-size:13px;
-    color:var(--text);
-    font-weight:600;
-  }
-  .distance-row{
-    display:grid;
-    grid-template-columns:repeat(4,1fr);
-    gap:8px;
-    margin-bottom:12px;
-  }
-  .distance-btn{
-    padding:10px 0;
-    border:2px solid transparent;
-    border-radius:12px;
-    background:var(--card2);
-    color:var(--sub);
-    font-size:14px;
+    font-size:15px;
     font-weight:700;
-  }
-  .distance-btn.active{
-    background:var(--accent2);
-    color:#fff;
-    border-color:#7fd4ea;
-  }
-  .distance-btn:active{
-    transform:scale(0.96);
   }
   .limit-note{
-    font-size:12px;
+    font-size:15px;
+    font-weight:700;
     text-align:center;
-    color:var(--sub);
     margin-bottom:14px;
   }
   .limit-note.full{
     color:var(--danger);
-    font-weight:700;
+    font-size:14px;
   }
+
+  /* ---- 得点ボタン(的の色に合わせる) ---- */
   .buttons{
     display:grid;
     grid-template-columns:repeat(4,1fr);
@@ -204,57 +273,41 @@
     margin-bottom:14px;
   }
   .score-btn{
-    min-height:64px;
-    border:none;
-    border-radius:14px;
-    font-size:22px;
-    font-weight:700;
+    min-height:62px;
+    border:2px solid transparent;
+    border-radius:16px;
+    font-size:24px;
+    font-weight:800;
     background:var(--card2);
     color:var(--text);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    padding:14px 0;
-    transition:transform 0.06s ease, background 0.15s ease, opacity 0.15s ease;
+    display:flex; align-items:center; justify-content:center;
+    padding:0;
+    box-shadow:0 2px 0 rgba(0,0,0,0.25);
+    transition:transform 0.06s ease, filter 0.15s ease, opacity 0.15s ease;
   }
-  .score-btn:active{
-    transform:scale(0.93);
-    background:var(--accent2);
-  }
-  .score-btn.x-btn{
-    background:linear-gradient(135deg,#ffd166,#ffb703);
-    color:#3a2b00;
-  }
-  .score-btn.x-btn:active{
-    background:#ffe8a3;
-  }
-  .score-btn.zero-btn{
-    background:#2a3247;
-    color:var(--sub);
-  }
-  .score-btn:disabled{
-    opacity:0.35;
-    pointer-events:none;
-  }
-  /* ---- 本数カウントモード専用 ---- */
+  .score-btn[data-v="X"],.score-btn[data-v="10"],.score-btn[data-v="9"]{ background:var(--ring-gold); color:var(--ring-gold-t); }
+  .score-btn[data-v="8"],.score-btn[data-v="7"]{ background:var(--ring-red); color:var(--ring-red-t); }
+  .score-btn[data-v="6"],.score-btn[data-v="5"]{ background:var(--ring-blue); color:var(--ring-blue-t); }
+  .score-btn[data-v="4"],.score-btn[data-v="3"]{ background:var(--ring-black); color:var(--ring-black-t); border-color:#555b6b; }
+  .score-btn[data-v="2"],.score-btn[data-v="1"]{ background:var(--ring-white); color:var(--ring-white-t); }
+  .score-btn[data-v="0"]{ background:var(--ring-miss); color:var(--ring-miss-t); }
+  .score-btn[data-v="X"]{ border-color:#fff3b0; box-shadow:0 0 0 2px var(--ring-gold-t) inset, 0 2px 0 rgba(0,0,0,0.25); }
+  .score-btn:active{ transform:scale(0.93); filter:brightness(1.15); }
+  .score-btn:disabled{ opacity:0.3; pointer-events:none; box-shadow:none; }
+
+  /* ---- 本数カウントモード ---- */
   .count-display{
-    background:linear-gradient(135deg,#22304a,#16202f);
-    border:1px solid #2c3a54;
+    background:linear-gradient(135deg,var(--card2),var(--card));
+    border:1px solid var(--line);
     border-radius:18px;
     padding:28px 16px;
     text-align:center;
     margin-bottom:16px;
   }
-  .count-display .count-label{
-    font-size:13px;
-    color:var(--sub);
-    margin-bottom:6px;
-  }
+  .count-display .count-label{ font-size:14px; color:var(--sub); margin-bottom:6px; }
   .count-display .count-value{
-    font-size:56px;
-    font-weight:700;
-    color:var(--accent);
-    line-height:1;
+    font-size:72px; font-weight:800; color:var(--accent); line-height:1;
+    font-variant-numeric:tabular-nums;
   }
   .count-buttons{
     display:grid;
@@ -263,32 +316,30 @@
     margin-bottom:14px;
   }
   .count-btn{
-    min-height:60px;
+    min-height:64px;
     border:none;
-    border-radius:14px;
-    font-size:18px;
-    font-weight:700;
+    border-radius:16px;
+    font-size:22px;
+    font-weight:800;
     background:var(--card2);
     color:var(--text);
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 0 rgba(0,0,0,0.25);
   }
   .count-btn:active{ transform:scale(0.93); }
   .count-btn.plus{ background:var(--green); color:#fff; }
-  .count-btn.plus-big{ background:var(--accent2); color:#fff; }
-  .count-btn.minus{ background:var(--danger); color:#fff; }
-  .count-btn.minus:disabled{ opacity:0.35; pointer-events:none; }
+  .count-btn.plus-big{ background:var(--primary); color:#fff; }
+  .count-btn.minus{ background:var(--card2); color:var(--danger); border:2px solid var(--danger); }
+  .count-btn.minus:disabled{ opacity:0.3; pointer-events:none; }
 
-  /* ---- 的(ターゲット)ウィジェット ---- */
-  .target-section{
-    margin-bottom:14px;
-  }
+  /* ---- 的(ターゲット) ---- */
+  .target-section{ margin:6px 0 16px; }
   .target-hint{
     font-size:12px;
     color:var(--sub);
     text-align:center;
-    margin:-4px 0 10px;
+    margin:0 0 12px;
+    line-height:1.6;
   }
   .target-inner{
     position:relative;
@@ -298,45 +349,31 @@
     aspect-ratio:1/1;
     border-radius:50%;
     overflow:hidden;
-    box-shadow:0 0 0 3px #05060a, 0 4px 16px rgba(0,0,0,0.4);
+    box-shadow:0 0 0 3px #05060a, 0 4px 16px rgba(0,0,0,0.35);
     touch-action:none;
   }
   .target-inner.interactive{ cursor:crosshair; }
-  .target-svg{
-    width:100%;
-    height:100%;
-    display:block;
-  }
-  .target-dots{
-    position:absolute;
-    inset:0;
-    pointer-events:none;
-  }
+  .target-svg{ width:100%; height:100%; display:block; }
+  .target-dots{ position:absolute; inset:0; pointer-events:none; }
   .target-dot{
     position:absolute;
-    width:16px;
-    height:16px;
-    margin:-8px 0 0 -8px;
+    width:18px; height:18px;
+    margin:-9px 0 0 -9px;
     border-radius:50%;
     background:#00e5ff;
     border:1.5px solid #06202b;
-    box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:9px;
-    font-weight:800;
-    color:#06202b;
-    line-height:1;
+    box-shadow:0 0 0 1.5px rgba(255,255,255,0.9);
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:800; color:#06202b; line-height:1;
   }
   .target-dot.x{ background:#ff3d9a; }
   .target-dot.miss{ background:#8b93a7; }
   .target-dot.stacked{
     background:#ff5a1f;
-    width:20px;
-    height:20px;
-    margin:-10px 0 0 -10px;
-    font-size:10px;
+    width:22px; height:22px;
+    margin:-11px 0 0 -11px;
+    font-size:11px;
+    color:#fff;
     box-shadow:0 0 0 2px rgba(255,255,255,0.9), 0 0 0 4px rgba(255,90,31,0.45);
     z-index:2;
   }
@@ -345,330 +382,257 @@
   .target-inner.small{ max-width:130px; }
   .target-inner.small .target-dot{
     width:9px; height:9px; margin:-4.5px 0 0 -4.5px;
-    border-width:1px;
-    font-size:0;
+    border-width:1px; font-size:0;
   }
-  .target-inner.small .target-dot.stacked{
-    width:12px; height:12px; margin:-6px 0 0 -6px;
-  }
+  .target-inner.small .target-dot.stacked{ width:12px; height:12px; margin:-6px 0 0 -6px; }
   .target-mini-actions{
-    display:flex;
-    justify-content:center;
-    gap:10px;
-    margin-top:10px;
-    flex-wrap:wrap;
+    display:flex; justify-content:center; align-items:center;
+    gap:10px; margin-top:12px; flex-wrap:wrap;
   }
   .target-mini-btn{
-    padding:8px 14px;
-    border:1px solid #2c3a54;
-    border-radius:10px;
-    background:var(--card2);
+    padding:10px 14px;
+    min-height:44px;
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:var(--card);
     color:var(--text);
-    font-size:12px;
+    font-size:13px;
     font-weight:600;
   }
   .target-mini-btn:active{ transform:scale(0.96); }
-  .target-count{
-    font-size:12px;
-    color:var(--sub);
-    align-self:center;
-  }
+  .target-count{ font-size:13px; color:var(--sub); width:100%; text-align:center; }
 
-  .memo-section{ margin-bottom:14px; }
+  /* ---- メモ ---- */
+  .memo-section{ margin-bottom:16px; }
   .memo-textarea{
     width:100%;
-    min-height:64px;
+    min-height:72px;
     resize:vertical;
     background:var(--card);
-    border:1px solid #2c3a54;
+    border:1px solid var(--line);
     border-radius:12px;
     color:var(--text);
     font-family:inherit;
-    font-size:14px;
+    font-size:16px; /* iOSで入力時に勝手に拡大されないよう16px */
     padding:10px 12px;
   }
-  .memo-textarea:focus{ outline:1.5px solid var(--accent2); }
+  .memo-textarea:focus{ outline:2px solid var(--primary); border-color:var(--primary); }
   .memo-textarea::placeholder{ color:var(--sub2); }
-  .memo-display{
-    font-size:12px;
-    color:var(--sub);
-    background:var(--card2);
-    border-radius:8px;
-    padding:8px 10px;
-    margin-top:8px;
-    white-space:pre-wrap;
-    line-height:1.5;
-  }
-  .memo-textarea-small{
-    min-height:44px;
-    font-size:12px;
-    margin-top:8px;
-  }
+  .memo-textarea-small{ min-height:48px; margin-top:8px; }
   .global-data-section{
-    margin-top:28px;
-    padding-top:20px;
-    border-top:1px solid #232c3f;
+    margin-top:32px;
+    padding-top:8px;
+    border-top:1px solid var(--line);
   }
 
+  /* ---- 操作ボタン ---- */
   .actions{
     display:grid;
     grid-template-columns:1fr 1fr;
     gap:10px;
     margin-bottom:10px;
   }
+  .actions.main{ grid-template-columns:1fr 2fr; margin-bottom:16px; }
   .action-btn{
-    padding:14px;
-    border:none;
-    border-radius:12px;
+    padding:14px 8px;
+    min-height:52px;
+    border:1px solid var(--line);
+    border-radius:14px;
     font-size:14px;
-    font-weight:600;
-    background:var(--card2);
+    font-weight:700;
+    background:var(--card);
     color:var(--text);
+    line-height:1.3;
   }
-  .action-btn:active{
-    transform:scale(0.96);
-  }
-  .action-btn.undo{
-    background:#3a3350;
-  }
+  .action-btn:active{ transform:scale(0.97); }
+  .action-btn.undo{ background:var(--card2); }
+  .actions.main .action-btn{ font-size:16px; min-height:56px; }
   .action-btn.newset{
     background:var(--green);
+    border-color:transparent;
     color:#fff;
   }
-  .action-btn.export{
-    background:var(--accent2);
-    color:#fff;
-  }
+  .action-btn.export{ color:var(--text); }
   .action-btn.reset{
-    background:var(--danger);
-    color:#fff;
+    background:transparent;
+    color:var(--danger);
+    border-color:var(--danger);
   }
-  .action-btn:disabled{
-    opacity:0.4;
-    pointer-events:none;
-  }
+  .action-btn:disabled{ opacity:0.4; pointer-events:none; }
+
   .section-title{
     font-size:14px;
-    color:var(--sub);
-    margin:20px 0 8px;
+    font-weight:700;
+    color:var(--text);
+    margin:24px 0 10px;
     display:flex;
-    justify-content:space-between;
     align-items:center;
+    gap:8px;
   }
+  .section-title::before{
+    content:""; width:4px; height:16px; border-radius:2px; background:var(--primary);
+  }
+
+  /* ---- 記録の表示 ---- */
   .end-block{
     background:var(--card);
-    border-radius:12px;
-    padding:10px 12px;
-    margin-bottom:8px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:12px;
+    margin-bottom:10px;
   }
   .end-block-head{
-    display:flex;
-    justify-content:space-between;
-    font-size:12px;
-    color:var(--sub);
-    margin-bottom:6px;
+    display:flex; justify-content:space-between;
+    font-size:13px; color:var(--sub);
+    margin-bottom:8px;
   }
-  .end-block-head b{
-    color:var(--text);
-  }
+  .end-block-head b{ color:var(--text); }
   .history{
-    display:flex;
-    flex-wrap:wrap;
-    gap:6px;
+    display:flex; flex-wrap:wrap; gap:6px;
     background:var(--card2);
     border-radius:10px;
     padding:8px;
-    min-height:40px;
-  }
-  .stats + .history, .distance-row + .history{
-    background:var(--card);
-    padding:12px;
-  }
-  .chip{
-    background:#2a3550;
-    border-radius:8px;
-    padding:5px 6px 5px 9px;
-    font-size:13px;
-    font-weight:600;
-    display:flex;
+    min-height:44px;
     align-items:center;
-    gap:6px;
   }
-  .chip.x-chip{
-    background:var(--gold);
-    color:#3a2b00;
+  .stats + .history, .distance-row + .history{ background:var(--card); padding:12px; }
+  .chip{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:4px 4px 4px 10px;
+    font-size:15px;
+    font-weight:800;
+    display:flex; align-items:center; gap:6px;
+    min-height:34px;
   }
+  .chip[data-v="X"],.chip[data-v="10"],.chip[data-v="9"]{ background:var(--ring-gold); color:var(--ring-gold-t); border-color:transparent; }
+  .chip[data-v="8"],.chip[data-v="7"]{ background:var(--ring-red); color:var(--ring-red-t); border-color:transparent; }
+  .chip[data-v="6"],.chip[data-v="5"]{ background:var(--ring-blue); color:var(--ring-blue-t); border-color:transparent; }
+  .chip[data-v="4"],.chip[data-v="3"]{ background:var(--ring-black); color:var(--ring-black-t); border-color:transparent; }
+  .chip[data-v="2"],.chip[data-v="1"]{ background:var(--ring-white); color:var(--ring-white-t); border-color:#bbb; }
+  .chip[data-v="0"]{ background:var(--ring-miss); color:var(--ring-miss-t); border-color:transparent; }
   .chip-del{
     border:none;
-    background:rgba(0,0,0,0.25);
+    background:rgba(0,0,0,0.22);
     color:inherit;
-    width:18px;
-    height:18px;
+    width:26px; height:26px;
     border-radius:50%;
-    font-size:11px;
-    line-height:1;
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    font-size:14px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
     padding:0;
   }
-  .chip.x-chip .chip-del{
-    background:rgba(0,0,0,0.15);
-  }
-  .empty-msg{
-    color:var(--sub);
-    font-size:13px;
-    padding:4px 0;
-  }
+  .empty-msg{ color:var(--sub); font-size:14px; padding:4px 0; }
   .past-session, .past-round{
     background:var(--card);
-    border-radius:12px;
-    padding:12px 14px;
-    margin-bottom:10px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:14px;
+    margin-bottom:12px;
   }
-  .past-round summary{
-    list-style:none;
-    cursor:pointer;
-  }
+  .past-round summary{ list-style:none; cursor:pointer; }
   .past-round summary::-webkit-details-marker{ display:none; }
+  .past-round summary::after{
+    content:"▼ 立ごとの詳細を見る"; display:block;
+    font-size:12px; color:var(--primary); margin-top:10px; font-weight:700;
+  }
+  .past-round[open] summary::after{ content:"▲ 閉じる"; }
   .past-session-head, .past-round-head{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    margin-bottom:6px;
-    gap:8px;
+    display:flex; flex-wrap:wrap;
+    justify-content:space-between; align-items:center;
+    margin-bottom:6px; gap:8px;
   }
-  .past-session-date, .past-round-date{
-    font-size:13px;
-    font-weight:600;
-  }
+  .past-session-date, .past-round-date{ font-size:14px; font-weight:700; width:100%; }
   .past-session-summary, .past-round-summary{
-    font-size:12px;
-    color:var(--sub);
-    margin-top:4px;
-    margin-bottom:8px;
+    font-size:13px; color:var(--sub);
+    margin:6px 0 10px; line-height:1.6;
   }
-  .past-session .history{
-    padding:8px;
-    background:var(--card2);
-  }
-  .end-badges{
-    display:flex;
-    flex-wrap:wrap;
-    gap:6px;
-    margin-top:8px;
-  }
+  .past-session .history{ background:var(--card2); }
+  .end-badges{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .end-badge{
     background:var(--card2);
     border-radius:8px;
     padding:4px 8px;
-    font-size:11px;
+    font-size:12px;
     color:var(--sub);
   }
-  .past-round-details{
-    margin-top:10px;
-  }
-  .session-del, .round-del{
-    border:none;
-    background:var(--danger);
-    color:#fff;
-    font-size:11px;
-    font-weight:600;
-    border-radius:8px;
-    padding:6px 9px;
+  .past-round-details{ margin-top:12px; }
+  .session-del, .round-del, .record-export-btn{
+    border:1px solid var(--line);
+    background:var(--card2);
+    color:var(--text);
+    font-size:12px;
+    font-weight:700;
+    border-radius:10px;
+    padding:8px 12px;
+    min-height:36px;
     white-space:nowrap;
+    flex:1;
   }
-  .record-export-btn{
-    border:none;
-    background:var(--accent2);
-    color:#fff;
-    font-size:11px;
-    font-weight:600;
-    border-radius:8px;
-    padding:6px 9px;
-    white-space:nowrap;
-  }
-  .past-session-head, .past-round-head{
-    flex-wrap:wrap;
-    row-gap:6px;
-  }
+  .session-del, .round-del{ color:var(--danger); border-color:var(--danger); background:transparent; }
 
+  /* ---- ダイアログ・トースト ---- */
   .modal-overlay{
     display:none;
-    position:fixed;
-    inset:0;
+    position:fixed; inset:0;
     background:rgba(0,0,0,0.6);
-    align-items:center;
-    justify-content:center;
-    z-index:1000;
-    padding:20px;
+    align-items:center; justify-content:center;
+    z-index:1000; padding:20px;
   }
   .modal-overlay.show{ display:flex; }
   .modal-box{
     background:var(--card);
-    border-radius:16px;
-    padding:22px 20px;
-    max-width:340px;
-    width:100%;
+    border-radius:18px;
+    padding:24px 20px 20px;
+    max-width:340px; width:100%;
     text-align:center;
-    border:1px solid #2c3a54;
+    border:1px solid var(--line);
+    box-shadow:0 10px 40px rgba(0,0,0,0.4);
   }
-  .modal-message{
-    font-size:15px;
-    line-height:1.5;
-    margin-bottom:18px;
-    white-space:pre-wrap;
-  }
-  .modal-buttons{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
-  }
-  .modal-btn{
-    padding:12px;
-    border:none;
-    border-radius:10px;
-    font-size:14px;
-    font-weight:700;
-  }
-  .modal-btn.cancel{
-    background:var(--card2);
-    color:var(--text);
-  }
-  .modal-btn.confirm{
-    background:var(--danger);
-    color:#fff;
-  }
+  .modal-message{ font-size:16px; line-height:1.6; margin-bottom:20px; white-space:pre-wrap; }
+  .modal-buttons{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .modal-btn{ padding:14px; min-height:50px; border:none; border-radius:12px; font-size:15px; font-weight:700; }
+  .modal-btn.cancel{ background:var(--card2); color:var(--text); }
+  .modal-btn.confirm{ background:var(--danger-bg); color:#fff; }
   .toast{
     display:none;
     position:fixed;
     left:50%;
-    bottom:24px;
+    bottom:calc(24px + env(safe-area-inset-bottom));
     transform:translateX(-50%);
     background:#222c3e;
-    color:var(--text);
-    padding:12px 18px;
-    border-radius:12px;
-    font-size:13px;
+    color:#f2f4f8;
+    padding:14px 18px;
+    border-radius:14px;
+    font-size:14px;
+    line-height:1.5;
     z-index:1001;
-    max-width:80%;
+    width:max-content;
+    max-width:88%;
     text-align:center;
-    box-shadow:0 4px 20px rgba(0,0,0,0.4);
+    box-shadow:0 6px 24px rgba(0,0,0,0.45);
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🎯 アーチェリー得点計算</h1>
-  <div class="save-status" id="saveStatus"></div>
-
-  <div class="mode-switch">
-    <button class="mode-btn" id="modeBtn6" onclick="setMode('6')">6本ずつ</button>
-    <button class="mode-btn" id="modeBtn36" onclick="setMode('36')">36本(6立)</button>
-    <button class="mode-btn" id="modeBtn72" onclick="setMode('72')">72本(前半/後半)</button>
-    <button class="mode-btn" id="modeBtnIn" onclick="setMode('indoor')">インドア(18m・60本)</button>
-    <button class="mode-btn" id="modeBtnCount" onclick="setMode('count')">本数カウント</button>
-  </div>
+  <header class="app-header">
+    <div class="title-row">
+      <h1>🎯 アーチェリー得点計算</h1>
+      <div class="save-status" id="saveStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="mode-switch" role="tablist" aria-label="記録モード">
+      <button class="mode-btn" id="modeBtn6" role="tab" onclick="setMode('6')">6本<br>ずつ</button>
+      <button class="mode-btn" id="modeBtn36" role="tab" onclick="setMode('36')">36本<br>(6立)</button>
+      <button class="mode-btn" id="modeBtn72" role="tab" onclick="setMode('72')">72本<br>(前後半)</button>
+      <button class="mode-btn" id="modeBtnIn" role="tab" onclick="setMode('indoor')">インドア<br>60本</button>
+      <button class="mode-btn" id="modeBtnCount" role="tab" onclick="setMode('count')">本数<br>カウント</button>
+    </div>
+    <div class="mode-caption" id="modeCaption"></div>
+  </header>
 
   <!-- ============ 6本ずつバージョン ============ -->
   <div id="mode6Wrap">
@@ -690,7 +654,7 @@
         <div class="stat-value" id="avgScore6">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore6">-</div>
       </div>
     </div>
@@ -701,11 +665,15 @@
     <div class="limit-note" id="limitNote6">0 / 6 本</div>
 
     <div class="buttons" id="buttonGrid6"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo6()">↩ 戻す</button>
+      <button class="action-btn newset" onclick="startNewSet6()">✅ 保存して次へ</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（点数とは別に、目安の場所をタップ）</div>
+      <div class="section-title">🎯 着弾位置メモ（任意）</div>
       <div id="targetHolder6"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount6">マーク 0個</span>
         <button class="target-mini-btn" onclick="resetTargetZoom6()">🔄 ズームを戻す</button>
@@ -718,10 +686,6 @@
       <textarea id="memoInput6" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo6()">↩ 一つ戻す</button>
-      <button class="action-btn newset" onclick="startNewSet6()">✅ この記録を保存して次へ</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV6()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetAll6()">🗑 全部消す</button>
@@ -758,7 +722,7 @@
         <div class="stat-value" id="avgScore36">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore36">-</div>
       </div>
     </div>
@@ -772,11 +736,15 @@
     </div>
 
     <div class="buttons" id="buttonGrid36"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo36()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtn36" onclick="nextEnd36()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolder36"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount36">マーク 0個</span>
         <button class="target-mini-btn" onclick="resetTargetZoom36()">🔄 ズームを戻す</button>
@@ -789,10 +757,6 @@
       <textarea id="memoInput36" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo36()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtn36" onclick="nextEnd36()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV36()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound36()">🗑 このラウンドを全部消す</button>
@@ -827,12 +791,12 @@
         <div class="stat-value" id="avgScore72">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore72">-</div>
       </div>
     </div>
 
-    <div class="stats">
+    <div class="stats two">
       <div class="stat-card">
         <div class="stat-label">前半合計(1〜36本)</div>
         <div class="stat-value" id="firstHalfScore72">0</div>
@@ -852,11 +816,15 @@
     </div>
 
     <div class="buttons" id="buttonGrid72"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo72()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtn72" onclick="nextEnd72()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolder72"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount72">マーク 0個</span>
         <button class="target-mini-btn" onclick="resetTargetZoom72()">🔄 ズームを戻す</button>
@@ -869,10 +837,6 @@
       <textarea id="memoInput72" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo72()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtn72" onclick="nextEnd72()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV72()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound72()">🗑 このラウンドを全部消す</button>
@@ -907,12 +871,12 @@
         <div class="stat-value" id="avgScoreIn">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScoreIn">-</div>
       </div>
     </div>
 
-    <div class="stats">
+    <div class="stats two">
       <div class="stat-card">
         <div class="stat-label">前半合計(1〜30本)</div>
         <div class="stat-value" id="firstHalfScoreIn">0</div>
@@ -932,11 +896,15 @@
     </div>
 
     <div class="buttons" id="buttonGridIn"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undoIn()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtnIn" onclick="nextEndIn()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolderIn"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大3個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大3個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCountIn">マーク 0個</span>
         <button class="target-mini-btn" onclick="resetTargetZoomIn()">🔄 ズームを戻す</button>
@@ -949,10 +917,6 @@
       <textarea id="memoInputIn" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undoIn()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtnIn" onclick="nextEndIn()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSVIn()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRoundIn()">🗑 このラウンドを全部消す</button>
@@ -983,9 +947,9 @@
       <button class="count-btn plus-big" onclick="addCount(6)">+6</button>
     </div>
 
-    <div class="actions">
-      <button class="action-btn newset" onclick="startNewSetCount()">✅ この本数を保存して次へ</button>
-      <button class="action-btn reset" onclick="resetAllCount()">🗑 今回の本数を0に戻す</button>
+    <div class="actions main" style="grid-template-columns:2fr 1fr">
+      <button class="action-btn newset" onclick="startNewSetCount()">✅ 保存して次へ</button>
+      <button class="action-btn reset" onclick="resetAllCount()">🗑 0に戻す</button>
     </div>
 
     <div class="section-title">📚 過去の記録(本数カウント)</div>
@@ -995,9 +959,9 @@
   </div>
 
   <div class="global-data-section">
-    <div class="section-title">💾 データの管理（3つのモード共通）</div>
+    <div class="section-title">💾 データの管理（全モード共通）</div>
     <div class="actions">
-      <button class="action-btn export" onclick="exportAllCSV()">📄 全データを1つのCSVで書き出す</button>
+      <button class="action-btn export" onclick="exportAllCSV()">📄 全データをCSVで書き出す</button>
       <button class="action-btn export" onclick="exportBackupJSON()">💾 バックアップを書き出す</button>
     </div>
     <div class="actions">
@@ -1106,13 +1070,15 @@
     }
     sortedWithIndex(arrows).forEach((a)=>{
       const chip = document.createElement('span');
-      chip.className = 'chip' + (a.label==='X' ? ' x-chip' : '');
+      chip.className = 'chip';
+      chip.dataset.v = a.label;
       const textSpan = document.createElement('span');
       textSpan.textContent = (a.label==='0' ? 'M' : a.label);
       chip.appendChild(textSpan);
       const delBtn = document.createElement('button');
       delBtn.className = 'chip-del';
       delBtn.textContent = '×';
+      delBtn.setAttribute('aria-label','この1本を削除');
       delBtn.addEventListener('click', ()=> onDelete(a.idx));
       chip.appendChild(delBtn);
       container.appendChild(chip);
@@ -1339,6 +1305,14 @@
      モード切り替え
      ============================================================ */
   let currentMode = '6';
+  const MODE_CAPTIONS = {
+    '6':'6本ずつ：6本を1セットで記録します',
+    '36':'36本(6立)：6本×6立のラウンド',
+    '72':'72本：前半36本＋後半36本のラウンド',
+    'indoor':'インドア 18m・60本：3本×20立（3スポット）',
+    'count':'本数カウント：点数なしで打った本数だけ数えます'
+  };
+  const MODE_KEY = 'archery-last-mode';
   function setMode(mode){
     currentMode = mode;
     document.getElementById('mode6Wrap').classList.toggle('hidden', mode !== '6');
@@ -1346,11 +1320,15 @@
     document.getElementById('mode72Wrap').classList.toggle('hidden', mode !== '72');
     document.getElementById('modeInWrap').classList.toggle('hidden', mode !== 'indoor');
     document.getElementById('modeCountWrap').classList.toggle('hidden', mode !== 'count');
-    document.getElementById('modeBtn6').classList.toggle('active', mode === '6');
-    document.getElementById('modeBtn36').classList.toggle('active', mode === '36');
-    document.getElementById('modeBtn72').classList.toggle('active', mode === '72');
-    document.getElementById('modeBtnIn').classList.toggle('active', mode === 'indoor');
-    document.getElementById('modeBtnCount').classList.toggle('active', mode === 'count');
+    const ids = {'6':'modeBtn6','36':'modeBtn36','72':'modeBtn72','indoor':'modeBtnIn','count':'modeBtnCount'};
+    Object.keys(ids).forEach(k=>{
+      const el = document.getElementById(ids[k]);
+      el.classList.toggle('active', mode === k);
+      el.setAttribute('aria-selected', mode === k ? 'true' : 'false');
+    });
+    document.getElementById('modeCaption').textContent = MODE_CAPTIONS[mode] || '';
+    try{ localStorage.setItem(MODE_KEY, mode); }catch(e){}
+    window.scrollTo(0, 0);
   }
 
   /* ============================================================
@@ -1756,7 +1734,11 @@
     const arrows = currentEndArrows36();
     if(arrows.length === 0){
       if(currentEndIndex36() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      current36.ends.pop(); current36.endMarks.pop(); current36.endMemos.pop();
+      currentEndArrows36().pop();
+      render36();
+      await saveData36();
       return;
     }
     arrows.pop();
@@ -2121,7 +2103,11 @@
     const arrows = currentEndArrows72();
     if(arrows.length === 0){
       if(currentEndIndex72() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      current72.ends.pop(); current72.endMarks.pop(); current72.endMemos.pop();
+      currentEndArrows72().pop();
+      render72();
+      await saveData72();
       return;
     }
     arrows.pop();
@@ -2486,7 +2472,11 @@
     const arrows = currentEndArrowsIn();
     if(arrows.length === 0){
       if(currentEndIndexIn() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      currentIn.ends.pop(); currentIn.endMarks.pop(); currentIn.endMemos.pop();
+      currentEndArrowsIn().pop();
+      renderIn();
+      await saveDataIn();
       return;
     }
     arrows.pop();
@@ -2580,7 +2570,7 @@
     const curIdxIn = currentEndIndexIn();
     const halfNameIn = curIdxIn < 10 ? '前半' : '後半';
     const endInHalfIn = (curIdxIn % 10) + 1;
-    document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<6 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
+    document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<10 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
     document.getElementById('endCountTextIn').textContent =
       halfNameIn + ' ' + endInHalfIn + '立目（通算' + (curIdxIn+1) + '立目）：' + activeArrows.length + ' / ' + ARROWS_PER_ENDIn + ' 本';
 
@@ -3056,7 +3046,11 @@
   }
 
   /* ---------- 初期化 ---------- */
-  setMode('6');
+  // 得点ボタンに色分け用の値を付ける
+  document.querySelectorAll('.score-btn').forEach(b=>{ b.dataset.v = b.textContent === 'M' ? '0' : b.textContent; });
+  let lastMode = '6';
+  try{ const m = localStorage.getItem(MODE_KEY); if(m && MODE_CAPTIONS[m]) lastMode = m; }catch(e){}
+  setMode(lastMode);
   loadData6();
   loadData36();
   loadData72();
