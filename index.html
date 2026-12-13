@@ -3989,10 +3989,22 @@
   chatInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); chatSendMsg(); } });
   chatSendBtn.addEventListener('click', chatSendMsg);
 
+  // アーチェリーと無関係な最初の1通は、AIに送らず(無料枠・クレジットを節約して)その場で返す
+  const ARCHERY_RE = /アーチェリー|弓|矢|的|射|リリース|アンカー|スタンス|サイト|スコア|得点|点|本数|エンド|立|フォーム|姿勢|構え|引き|離し|肩|肘|腕|背中|呼吸|集中|緊張|風|距離|\d+\s*m|練習|記録|傾向|偏り|ばらつき|グルーピング|グループ|ミス|リカーブ|コンパウンド|ベアボウ|ストリング|クリッカー|スコープ|ブレース|動画|写真|データ|コーチ|試合|大会|道具|セッティング|チューニング|ポイント|ゴール|X|ｘ/i;
+  const OFFTOPIC_MSG = 'アーチェリー専用のコーチなので、それ以外のお話にはお答えできません🎯\n記録の見方・射形・練習メニューなど、アーチェリーのことを聞いてください。';
   async function chatSendMsg(){
     if(chatBusy) return;
     const text = chatInput.value.trim();
     if(!text && !attachments.length) return;
+    if(text.length > 1500){ showToast('文章が長すぎます（1500文字まで）'); return; }
+    if(!aiSel.mode && !attachments.length && !chat.length && !ARCHERY_RE.test(text)){
+      if(!chat.length) renderChat();
+      addBubble('user', text);
+      addBubble('assistant', OFFTOPIC_MSG);
+      chatInput.value = ''; chatInput.style.height = '48px';
+      scrollChatBottom();
+      return;
+    }
     const st = aiSettings();
     if(!st.url){ showToast('先に「⚙️」でAIサーバーのURLを入力してください'); openProfileSheet(); return; }
 
