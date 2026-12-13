@@ -11,192 +11,261 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="アーチェリー得点">
-<meta name="theme-color" content="#0f1420">
+<meta name="theme-color" content="#0e1320" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
 
 <style>
   :root{
-    --bg:#0f1420;
-    --card:#1a2233;
-    --card2:#212b40;
-    --accent:#ffb703;
-    --accent2:#219ebc;
-    --text:#f2f4f8;
-    --sub:#8b93a7;
-    --danger:#e63946;
-    --gold:#ffd166;
+    --bg:#0e1320;
+    --bg-blur:rgba(14,19,32,0.88);
+    --card:#172033;
+    --card2:#1f2a42;
+    --line:#2a3752;
+    --text:#eef1f7;
+    --sub:#a3adc2;
+    --sub2:#7f8aa3;
+    --primary:#2b8fd8;
+    --primary-text:#fff;
+    --accent:#ffc233;
+    --danger:#ff6b6b;
+    --danger-bg:#c93a45;
     --green:#2a9d8f;
+    --shadow:0 2px 10px rgba(0,0,0,0.25);
+    --ring-gold:#f7c600;  --ring-gold-t:#3a2b00;
+    --ring-red:#d9453d;   --ring-red-t:#fff;
+    --ring-blue:#2a7fd0;  --ring-blue-t:#fff;
+    --ring-black:#2b2f3a; --ring-black-t:#fff;
+    --ring-white:#eceae2; --ring-white-t:#222;
+    --ring-miss:#3a4258;  --ring-miss-t:#cfd5e3;
+    color-scheme:dark;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f2f4f8;
+      --bg-blur:rgba(242,244,248,0.9);
+      --card:#ffffff;
+      --card2:#eaeef5;
+      --line:#d8deea;
+      --text:#1a2233;
+      --sub:#566079;
+      --sub2:#7b859c;
+      --primary:#1767b3;
+      --accent:#b36b00;
+      --danger:#c62f3a;
+      --danger-bg:#c62f3a;
+      --green:#1f8a7d;
+      --shadow:0 1px 6px rgba(20,30,60,0.10);
+      --ring-white:#f4f2ea;
+      --ring-miss:#d6dbe7; --ring-miss-t:#445;
+      color-scheme:light;
+    }
   }
   *{box-sizing:border-box;}
   html,body{
     margin:0;padding:0;
     background:var(--bg);
     color:var(--text);
-    font-family:"Hiragino Sans","Yu Gothic",sans-serif;
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
     -webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;
     user-select:none;
+    -webkit-text-size-adjust:100%;
   }
+  button{ font-family:inherit; cursor:pointer; touch-action:manipulation; }
+  button:focus-visible, summary:focus-visible, textarea:focus-visible{
+    outline:3px solid var(--accent);
+    outline-offset:2px;
+  }
+  textarea, input{ -webkit-user-select:text; user-select:text; }
   .wrap{
     max-width:480px;
     margin:0 auto;
-    padding:calc(16px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));
+    padding:0 16px calc(48px + env(safe-area-inset-bottom));
     position:relative;
   }
+
+  /* ---- ヘッダー(固定)：タイトル・保存状態・モード切り替え ---- */
+  .app-header{
+    position:sticky; top:0; z-index:20;
+    margin:0 -16px 14px;
+    padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background:var(--bg-blur);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .title-row{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:8px; margin-bottom:8px;
+  }
   h1{
-    font-size:19px;
-    text-align:center;
-    margin:12px 0 4px;
-    letter-spacing:1px;
+    font-size:17px;
+    margin:0;
+    font-weight:800;
+    letter-spacing:.5px;
   }
   .save-status{
-    text-align:center;
-    font-size:11px;
+    font-size:12px;
     color:var(--sub);
-    margin-bottom:10px;
-    min-height:14px;
+    min-height:16px;
+    white-space:nowrap;
   }
   .mode-switch{
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px;
-    margin-bottom:16px;
+    grid-template-columns:repeat(5,1fr);
+    gap:4px;
     background:var(--card);
-    padding:5px;
+    padding:4px;
     border-radius:14px;
+    border:1px solid var(--line);
   }
   .mode-btn{
-    padding:10px 4px;
+    padding:10px 2px;
+    min-height:44px;
     border:none;
     border-radius:10px;
     background:transparent;
     color:var(--sub);
     font-size:13px;
     font-weight:700;
+    line-height:1.2;
   }
   .mode-btn.active{
-    background:var(--accent2);
-    color:#fff;
+    background:var(--primary);
+    color:var(--primary-text);
+    box-shadow:var(--shadow);
   }
-  .mode-btn:last-child:nth-child(odd){ grid-column:1/-1; }
+  .mode-caption{
+    font-size:12px; color:var(--sub);
+    text-align:center; margin-top:6px;
+  }
   .spot-row{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
-  .spot-label{ font-size:12px; color:var(--sub); width:100%; }
-  .spot-row .distance-btn{ flex:1; min-width:140px; }
+  .spot-label{ font-size:13px; color:var(--sub); width:100%; text-align:center; }
   .hidden{ display:none !important; }
 
+  /* ---- 集計 ---- */
   .stats{
     display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
+    grid-template-columns:repeat(4,1fr);
+    gap:8px;
     margin-bottom:12px;
   }
+  .stats.two{ grid-template-columns:1fr 1fr; }
   .stat-card{
     background:var(--card);
+    border:1px solid var(--line);
     border-radius:14px;
-    padding:14px;
+    padding:10px 4px;
     text-align:center;
+    min-width:0;
   }
   .stat-card.total{
     grid-column:1 / -1;
-    background:linear-gradient(135deg,#22304a,#16202f);
-    border:1px solid #2c3a54;
+    padding:14px;
+    background:linear-gradient(135deg,var(--card2),var(--card));
   }
   .stat-label{
-    font-size:12px;
+    font-size:11px;
     color:var(--sub);
-    margin-bottom:4px;
+    margin-bottom:2px;
+    white-space:nowrap;
   }
   .stat-value{
-    font-size:26px;
-    font-weight:700;
+    font-size:19px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
   }
+  .stats.two .stat-value{ font-size:24px; }
+  .total .stat-label{ font-size:13px; }
   .total .stat-value{
-    font-size:42px;
+    font-size:46px;
+    line-height:1.1;
     color:var(--accent);
   }
   .session-time{
     font-size:12px;
     color:var(--sub);
     text-align:center;
-    margin:-2px 0 6px;
-    min-height:14px;
+    min-height:0;
   }
+  .session-time:empty{ display:none; }
+
+  /* ---- 距離 ---- */
+  .distance-row{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:6px;
+    margin-bottom:14px;
+    background:var(--card);
+    border:1px solid var(--line);
+    padding:4px;
+    border-radius:14px;
+  }
+  .distance-btn{
+    padding:10px 0;
+    min-height:44px;
+    border:none;
+    border-radius:10px;
+    background:transparent;
+    color:var(--sub);
+    font-size:15px;
+    font-weight:700;
+  }
+  .distance-btn.active{
+    background:var(--primary);
+    color:var(--primary-text);
+  }
+  .distance-btn:active{ transform:scale(0.96); }
+
+  /* ---- 進み具合 ---- */
   .end-progress{
     background:var(--card);
+    border:1px solid var(--line);
     border-radius:14px;
-    padding:12px 14px;
-    margin-bottom:12px;
+    padding:12px 12px 10px;
+    margin-bottom:14px;
     text-align:center;
   }
   .end-progress-title{
-    font-size:13px;
+    font-size:12px;
     color:var(--sub);
-    margin-bottom:6px;
+    margin-bottom:8px;
   }
   .end-dots{
     display:flex;
     justify-content:center;
+    flex-wrap:wrap;
     gap:6px;
-    margin-bottom:6px;
+    margin-bottom:8px;
   }
   .end-dot{
-    width:26px;
-    height:26px;
+    width:26px; height:26px;
     border-radius:50%;
     background:var(--card2);
     color:var(--sub);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:11px;
-    font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700;
   }
-  .end-dot.done{
-    background:var(--green);
-    color:#fff;
-  }
-  .end-dot.active{
-    background:var(--accent);
-    color:#3a2b00;
-  }
+  .end-dot.done{ background:var(--green); color:#fff; }
+  .end-dot.active{ background:var(--accent); color:#2b2000; box-shadow:0 0 0 3px rgba(255,194,51,0.35); }
   .end-count-text{
-    font-size:13px;
-    color:var(--text);
-    font-weight:600;
-  }
-  .distance-row{
-    display:grid;
-    grid-template-columns:repeat(4,1fr);
-    gap:8px;
-    margin-bottom:12px;
-  }
-  .distance-btn{
-    padding:10px 0;
-    border:2px solid transparent;
-    border-radius:12px;
-    background:var(--card2);
-    color:var(--sub);
-    font-size:14px;
+    font-size:15px;
     font-weight:700;
-  }
-  .distance-btn.active{
-    background:var(--accent2);
-    color:#fff;
-    border-color:#7fd4ea;
-  }
-  .distance-btn:active{
-    transform:scale(0.96);
   }
   .limit-note{
-    font-size:12px;
+    font-size:15px;
+    font-weight:700;
     text-align:center;
-    color:var(--sub);
     margin-bottom:14px;
   }
   .limit-note.full{
     color:var(--danger);
-    font-weight:700;
+    font-size:14px;
   }
+
+  /* ---- 得点ボタン(的の色に合わせる) ---- */
   .buttons{
     display:grid;
     grid-template-columns:repeat(4,1fr);
@@ -204,57 +273,41 @@
     margin-bottom:14px;
   }
   .score-btn{
-    min-height:64px;
-    border:none;
-    border-radius:14px;
-    font-size:22px;
-    font-weight:700;
+    min-height:62px;
+    border:2px solid transparent;
+    border-radius:16px;
+    font-size:24px;
+    font-weight:800;
     background:var(--card2);
     color:var(--text);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    padding:14px 0;
-    transition:transform 0.06s ease, background 0.15s ease, opacity 0.15s ease;
+    display:flex; align-items:center; justify-content:center;
+    padding:0;
+    box-shadow:0 2px 0 rgba(0,0,0,0.25);
+    transition:transform 0.06s ease, filter 0.15s ease, opacity 0.15s ease;
   }
-  .score-btn:active{
-    transform:scale(0.93);
-    background:var(--accent2);
-  }
-  .score-btn.x-btn{
-    background:linear-gradient(135deg,#ffd166,#ffb703);
-    color:#3a2b00;
-  }
-  .score-btn.x-btn:active{
-    background:#ffe8a3;
-  }
-  .score-btn.zero-btn{
-    background:#2a3247;
-    color:var(--sub);
-  }
-  .score-btn:disabled{
-    opacity:0.35;
-    pointer-events:none;
-  }
-  /* ---- 本数カウントモード専用 ---- */
+  .score-btn[data-v="X"],.score-btn[data-v="10"],.score-btn[data-v="9"]{ background:var(--ring-gold); color:var(--ring-gold-t); }
+  .score-btn[data-v="8"],.score-btn[data-v="7"]{ background:var(--ring-red); color:var(--ring-red-t); }
+  .score-btn[data-v="6"],.score-btn[data-v="5"]{ background:var(--ring-blue); color:var(--ring-blue-t); }
+  .score-btn[data-v="4"],.score-btn[data-v="3"]{ background:var(--ring-black); color:var(--ring-black-t); border-color:#555b6b; }
+  .score-btn[data-v="2"],.score-btn[data-v="1"]{ background:var(--ring-white); color:var(--ring-white-t); }
+  .score-btn[data-v="0"]{ background:var(--ring-miss); color:var(--ring-miss-t); }
+  .score-btn[data-v="X"]{ border-color:#fff3b0; box-shadow:0 0 0 2px var(--ring-gold-t) inset, 0 2px 0 rgba(0,0,0,0.25); }
+  .score-btn:active{ transform:scale(0.93); filter:brightness(1.15); }
+  .score-btn:disabled{ opacity:0.3; pointer-events:none; box-shadow:none; }
+
+  /* ---- 本数カウントモード ---- */
   .count-display{
-    background:linear-gradient(135deg,#22304a,#16202f);
-    border:1px solid #2c3a54;
+    background:linear-gradient(135deg,var(--card2),var(--card));
+    border:1px solid var(--line);
     border-radius:18px;
     padding:28px 16px;
     text-align:center;
     margin-bottom:16px;
   }
-  .count-display .count-label{
-    font-size:13px;
-    color:var(--sub);
-    margin-bottom:6px;
-  }
+  .count-display .count-label{ font-size:14px; color:var(--sub); margin-bottom:6px; }
   .count-display .count-value{
-    font-size:56px;
-    font-weight:700;
-    color:var(--accent);
-    line-height:1;
+    font-size:72px; font-weight:800; color:var(--accent); line-height:1;
+    font-variant-numeric:tabular-nums;
   }
   .count-buttons{
     display:grid;
@@ -263,32 +316,30 @@
     margin-bottom:14px;
   }
   .count-btn{
-    min-height:60px;
+    min-height:64px;
     border:none;
-    border-radius:14px;
-    font-size:18px;
-    font-weight:700;
+    border-radius:16px;
+    font-size:22px;
+    font-weight:800;
     background:var(--card2);
     color:var(--text);
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 0 rgba(0,0,0,0.25);
   }
   .count-btn:active{ transform:scale(0.93); }
   .count-btn.plus{ background:var(--green); color:#fff; }
-  .count-btn.plus-big{ background:var(--accent2); color:#fff; }
-  .count-btn.minus{ background:var(--danger); color:#fff; }
-  .count-btn.minus:disabled{ opacity:0.35; pointer-events:none; }
+  .count-btn.plus-big{ background:var(--primary); color:#fff; }
+  .count-btn.minus{ background:var(--card2); color:var(--danger); border:2px solid var(--danger); }
+  .count-btn.minus:disabled{ opacity:0.3; pointer-events:none; }
 
-  /* ---- 的(ターゲット)ウィジェット ---- */
-  .target-section{
-    margin-bottom:14px;
-  }
+  /* ---- 的(ターゲット) ---- */
+  .target-section{ margin:6px 0 16px; }
   .target-hint{
     font-size:12px;
     color:var(--sub);
     text-align:center;
-    margin:-4px 0 10px;
+    margin:0 0 12px;
+    line-height:1.6;
   }
   .target-inner{
     position:relative;
@@ -298,45 +349,31 @@
     aspect-ratio:1/1;
     border-radius:50%;
     overflow:hidden;
-    box-shadow:0 0 0 3px #05060a, 0 4px 16px rgba(0,0,0,0.4);
+    box-shadow:0 0 0 3px #05060a, 0 4px 16px rgba(0,0,0,0.35);
     touch-action:none;
   }
   .target-inner.interactive{ cursor:crosshair; }
-  .target-svg{
-    width:100%;
-    height:100%;
-    display:block;
-  }
-  .target-dots{
-    position:absolute;
-    inset:0;
-    pointer-events:none;
-  }
+  .target-svg{ width:100%; height:100%; display:block; }
+  .target-dots{ position:absolute; inset:0; pointer-events:none; }
   .target-dot{
     position:absolute;
-    width:16px;
-    height:16px;
-    margin:-8px 0 0 -8px;
+    width:18px; height:18px;
+    margin:-9px 0 0 -9px;
     border-radius:50%;
     background:#00e5ff;
     border:1.5px solid #06202b;
-    box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:9px;
-    font-weight:800;
-    color:#06202b;
-    line-height:1;
+    box-shadow:0 0 0 1.5px rgba(255,255,255,0.9);
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:800; color:#06202b; line-height:1;
   }
   .target-dot.x{ background:#ff3d9a; }
   .target-dot.miss{ background:#8b93a7; }
   .target-dot.stacked{
     background:#ff5a1f;
-    width:20px;
-    height:20px;
-    margin:-10px 0 0 -10px;
-    font-size:10px;
+    width:22px; height:22px;
+    margin:-11px 0 0 -11px;
+    font-size:11px;
+    color:#fff;
     box-shadow:0 0 0 2px rgba(255,255,255,0.9), 0 0 0 4px rgba(255,90,31,0.45);
     z-index:2;
   }
@@ -345,330 +382,361 @@
   .target-inner.small{ max-width:130px; }
   .target-inner.small .target-dot{
     width:9px; height:9px; margin:-4.5px 0 0 -4.5px;
-    border-width:1px;
-    font-size:0;
+    border-width:1px; font-size:0;
   }
-  .target-inner.small .target-dot.stacked{
-    width:12px; height:12px; margin:-6px 0 0 -6px;
-  }
+  .target-inner.small .target-dot.stacked{ width:12px; height:12px; margin:-6px 0 0 -6px; }
   .target-mini-actions{
-    display:flex;
-    justify-content:center;
-    gap:10px;
-    margin-top:10px;
-    flex-wrap:wrap;
+    display:flex; justify-content:center; align-items:center;
+    gap:10px; margin-top:12px; flex-wrap:wrap;
   }
   .target-mini-btn{
-    padding:8px 14px;
-    border:1px solid #2c3a54;
-    border-radius:10px;
-    background:var(--card2);
+    padding:10px 14px;
+    min-height:44px;
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:var(--card);
     color:var(--text);
-    font-size:12px;
+    font-size:13px;
     font-weight:600;
   }
   .target-mini-btn:active{ transform:scale(0.96); }
-  .target-count{
-    font-size:12px;
-    color:var(--sub);
-    align-self:center;
-  }
+  .target-count{ font-size:13px; color:var(--sub); width:100%; text-align:center; }
 
-  .memo-section{ margin-bottom:14px; }
+  /* ---- メモ ---- */
+  .memo-section{ margin-bottom:16px; }
   .memo-textarea{
     width:100%;
-    min-height:64px;
+    min-height:72px;
     resize:vertical;
     background:var(--card);
-    border:1px solid #2c3a54;
+    border:1px solid var(--line);
     border-radius:12px;
     color:var(--text);
     font-family:inherit;
-    font-size:14px;
+    font-size:16px; /* iOSで入力時に勝手に拡大されないよう16px */
     padding:10px 12px;
   }
-  .memo-textarea:focus{ outline:1.5px solid var(--accent2); }
+  .memo-textarea:focus{ outline:2px solid var(--primary); border-color:var(--primary); }
   .memo-textarea::placeholder{ color:var(--sub2); }
-  .memo-display{
-    font-size:12px;
-    color:var(--sub);
-    background:var(--card2);
-    border-radius:8px;
-    padding:8px 10px;
-    margin-top:8px;
-    white-space:pre-wrap;
-    line-height:1.5;
-  }
-  .memo-textarea-small{
-    min-height:44px;
-    font-size:12px;
-    margin-top:8px;
-  }
+  .memo-textarea-small{ min-height:48px; margin-top:8px; }
   .global-data-section{
-    margin-top:28px;
-    padding-top:20px;
-    border-top:1px solid #232c3f;
+    margin-top:32px;
+    padding-top:8px;
+    border-top:1px solid var(--line);
   }
 
+  /* ---- 操作ボタン ---- */
   .actions{
     display:grid;
     grid-template-columns:1fr 1fr;
     gap:10px;
     margin-bottom:10px;
   }
+  .actions.main{ grid-template-columns:1fr 2fr; margin-bottom:16px; }
   .action-btn{
-    padding:14px;
-    border:none;
-    border-radius:12px;
+    padding:14px 8px;
+    min-height:52px;
+    border:1px solid var(--line);
+    border-radius:14px;
     font-size:14px;
-    font-weight:600;
-    background:var(--card2);
+    font-weight:700;
+    background:var(--card);
     color:var(--text);
+    line-height:1.3;
   }
-  .action-btn:active{
-    transform:scale(0.96);
-  }
-  .action-btn.undo{
-    background:#3a3350;
-  }
+  .action-btn:active{ transform:scale(0.97); }
+  .action-btn.undo{ background:var(--card2); }
+  .actions.main .action-btn{ font-size:16px; min-height:56px; }
   .action-btn.newset{
     background:var(--green);
+    border-color:transparent;
     color:#fff;
   }
-  .action-btn.export{
-    background:var(--accent2);
-    color:#fff;
-  }
+  .action-btn.export{ color:var(--text); }
   .action-btn.reset{
-    background:var(--danger);
-    color:#fff;
+    background:transparent;
+    color:var(--danger);
+    border-color:var(--danger);
   }
-  .action-btn:disabled{
-    opacity:0.4;
-    pointer-events:none;
-  }
+  .action-btn:disabled{ opacity:0.4; pointer-events:none; }
+
   .section-title{
     font-size:14px;
-    color:var(--sub);
-    margin:20px 0 8px;
+    font-weight:700;
+    color:var(--text);
+    margin:24px 0 10px;
     display:flex;
-    justify-content:space-between;
     align-items:center;
+    gap:8px;
   }
+  .section-title::before{
+    content:""; width:4px; height:16px; border-radius:2px; background:var(--primary);
+  }
+
+  /* ---- 記録の表示 ---- */
   .end-block{
     background:var(--card);
-    border-radius:12px;
-    padding:10px 12px;
-    margin-bottom:8px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:12px;
+    margin-bottom:10px;
   }
   .end-block-head{
-    display:flex;
-    justify-content:space-between;
-    font-size:12px;
-    color:var(--sub);
-    margin-bottom:6px;
+    display:flex; justify-content:space-between;
+    font-size:13px; color:var(--sub);
+    margin-bottom:8px;
   }
-  .end-block-head b{
-    color:var(--text);
-  }
+  .end-block-head b{ color:var(--text); }
   .history{
-    display:flex;
-    flex-wrap:wrap;
-    gap:6px;
+    display:flex; flex-wrap:wrap; gap:6px;
     background:var(--card2);
     border-radius:10px;
     padding:8px;
-    min-height:40px;
-  }
-  .stats + .history, .distance-row + .history{
-    background:var(--card);
-    padding:12px;
-  }
-  .chip{
-    background:#2a3550;
-    border-radius:8px;
-    padding:5px 6px 5px 9px;
-    font-size:13px;
-    font-weight:600;
-    display:flex;
+    min-height:44px;
     align-items:center;
-    gap:6px;
   }
-  .chip.x-chip{
-    background:var(--gold);
-    color:#3a2b00;
+  .stats + .history, .distance-row + .history{ background:var(--card); padding:12px; }
+  .chip{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:4px 4px 4px 10px;
+    font-size:15px;
+    font-weight:800;
+    display:flex; align-items:center; gap:6px;
+    min-height:34px;
   }
+  .chip[data-v="X"],.chip[data-v="10"],.chip[data-v="9"]{ background:var(--ring-gold); color:var(--ring-gold-t); border-color:transparent; }
+  .chip[data-v="8"],.chip[data-v="7"]{ background:var(--ring-red); color:var(--ring-red-t); border-color:transparent; }
+  .chip[data-v="6"],.chip[data-v="5"]{ background:var(--ring-blue); color:var(--ring-blue-t); border-color:transparent; }
+  .chip[data-v="4"],.chip[data-v="3"]{ background:var(--ring-black); color:var(--ring-black-t); border-color:transparent; }
+  .chip[data-v="2"],.chip[data-v="1"]{ background:var(--ring-white); color:var(--ring-white-t); border-color:#bbb; }
+  .chip[data-v="0"]{ background:var(--ring-miss); color:var(--ring-miss-t); border-color:transparent; }
   .chip-del{
     border:none;
-    background:rgba(0,0,0,0.25);
+    background:rgba(0,0,0,0.22);
     color:inherit;
-    width:18px;
-    height:18px;
+    width:26px; height:26px;
     border-radius:50%;
-    font-size:11px;
-    line-height:1;
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    font-size:14px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
     padding:0;
   }
-  .chip.x-chip .chip-del{
-    background:rgba(0,0,0,0.15);
-  }
-  .empty-msg{
-    color:var(--sub);
-    font-size:13px;
-    padding:4px 0;
-  }
+  .empty-msg{ color:var(--sub); font-size:14px; padding:4px 0; }
   .past-session, .past-round{
     background:var(--card);
-    border-radius:12px;
-    padding:12px 14px;
-    margin-bottom:10px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:14px;
+    margin-bottom:12px;
   }
-  .past-round summary{
-    list-style:none;
-    cursor:pointer;
-  }
+  .past-round summary{ list-style:none; cursor:pointer; }
   .past-round summary::-webkit-details-marker{ display:none; }
+  .past-round summary::after{
+    content:"▼ 立ごとの詳細を見る"; display:block;
+    font-size:12px; color:var(--primary); margin-top:10px; font-weight:700;
+  }
+  .past-round[open] summary::after{ content:"▲ 閉じる"; }
   .past-session-head, .past-round-head{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    margin-bottom:6px;
-    gap:8px;
+    display:flex; flex-wrap:wrap;
+    justify-content:space-between; align-items:center;
+    margin-bottom:6px; gap:8px;
   }
-  .past-session-date, .past-round-date{
-    font-size:13px;
-    font-weight:600;
-  }
+  .past-session-date, .past-round-date{ font-size:14px; font-weight:700; width:100%; }
   .past-session-summary, .past-round-summary{
-    font-size:12px;
-    color:var(--sub);
-    margin-top:4px;
-    margin-bottom:8px;
+    font-size:13px; color:var(--sub);
+    margin:6px 0 10px; line-height:1.6;
   }
-  .past-session .history{
-    padding:8px;
-    background:var(--card2);
-  }
-  .end-badges{
-    display:flex;
-    flex-wrap:wrap;
-    gap:6px;
-    margin-top:8px;
-  }
+  .past-session .history{ background:var(--card2); }
+  .end-badges{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .end-badge{
     background:var(--card2);
     border-radius:8px;
     padding:4px 8px;
-    font-size:11px;
+    font-size:12px;
     color:var(--sub);
   }
-  .past-round-details{
-    margin-top:10px;
-  }
-  .session-del, .round-del{
-    border:none;
-    background:var(--danger);
-    color:#fff;
-    font-size:11px;
-    font-weight:600;
-    border-radius:8px;
-    padding:6px 9px;
+  .past-round-details{ margin-top:12px; }
+  .session-del, .round-del, .record-export-btn{
+    border:1px solid var(--line);
+    background:var(--card2);
+    color:var(--text);
+    font-size:12px;
+    font-weight:700;
+    border-radius:10px;
+    padding:8px 12px;
+    min-height:36px;
     white-space:nowrap;
+    flex:1;
   }
-  .record-export-btn{
-    border:none;
-    background:var(--accent2);
-    color:#fff;
-    font-size:11px;
-    font-weight:600;
-    border-radius:8px;
-    padding:6px 9px;
-    white-space:nowrap;
-  }
-  .past-session-head, .past-round-head{
-    flex-wrap:wrap;
-    row-gap:6px;
-  }
+  .session-del, .round-del{ color:var(--danger); border-color:var(--danger); background:transparent; }
 
+  /* ---- ダイアログ・トースト ---- */
   .modal-overlay{
     display:none;
-    position:fixed;
-    inset:0;
+    position:fixed; inset:0;
     background:rgba(0,0,0,0.6);
-    align-items:center;
-    justify-content:center;
-    z-index:1000;
-    padding:20px;
+    align-items:center; justify-content:center;
+    z-index:1000; padding:20px;
   }
   .modal-overlay.show{ display:flex; }
   .modal-box{
     background:var(--card);
-    border-radius:16px;
-    padding:22px 20px;
-    max-width:340px;
-    width:100%;
+    border-radius:18px;
+    padding:24px 20px 20px;
+    max-width:340px; width:100%;
     text-align:center;
-    border:1px solid #2c3a54;
+    border:1px solid var(--line);
+    box-shadow:0 10px 40px rgba(0,0,0,0.4);
   }
-  .modal-message{
-    font-size:15px;
-    line-height:1.5;
-    margin-bottom:18px;
-    white-space:pre-wrap;
-  }
-  .modal-buttons{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:10px;
-  }
-  .modal-btn{
-    padding:12px;
-    border:none;
-    border-radius:10px;
-    font-size:14px;
-    font-weight:700;
-  }
-  .modal-btn.cancel{
-    background:var(--card2);
-    color:var(--text);
-  }
-  .modal-btn.confirm{
-    background:var(--danger);
-    color:#fff;
-  }
+  .modal-message{ font-size:16px; line-height:1.6; margin-bottom:20px; white-space:pre-wrap; }
+  .modal-buttons{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .modal-btn{ padding:14px 6px; min-height:50px; border:none; border-radius:12px; font-size:15px; font-weight:700; }
+  .modal-btn.cancel{ background:var(--card2); color:var(--text); }
+  .modal-btn.confirm{ background:var(--danger-bg); color:#fff; }
   .toast{
     display:none;
     position:fixed;
     left:50%;
-    bottom:24px;
+    bottom:calc(24px + env(safe-area-inset-bottom));
     transform:translateX(-50%);
     background:#222c3e;
-    color:var(--text);
-    padding:12px 18px;
-    border-radius:12px;
-    font-size:13px;
+    color:#f2f4f8;
+    padding:14px 18px;
+    border-radius:14px;
+    font-size:14px;
+    line-height:1.5;
     z-index:1001;
-    max-width:80%;
+    width:max-content;
+    max-width:88%;
     text-align:center;
-    box-shadow:0 4px 20px rgba(0,0,0,0.4);
+    box-shadow:0 6px 24px rgba(0,0,0,0.45);
+  }
+
+  /* ---- 写真読み取り・AI ---- */
+  .photo-box{ max-width:460px; max-height:94vh; overflow:auto; padding:16px; }
+  .photo-step{ font-size:15px; font-weight:700; line-height:1.5; margin-bottom:10px; }
+  .photo-canvas{ display:block; margin:0 auto 12px; border-radius:10px; max-width:100%; touch-action:manipulation; background:#000; }
+  .photo-buttons{ display:grid; grid-template-columns:1fr 1fr 2fr; gap:8px; }
+  .photo-warn{ font-size:13px; line-height:1.5; color:var(--accent); background:var(--card2); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+  .photo-score{ background:var(--card2); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+  .photo-score-row{ display:flex; align-items:center; gap:10px; font-size:14px; margin-top:6px; }
+  .photo-score-row select{ width:90px; min-height:44px; }
+  .photo-score-sum{ font-size:13px; color:var(--sub); margin-top:6px; line-height:1.6; }
+  .photo-note{ font-size:12px; color:var(--sub); margin:-4px 0 10px; line-height:1.5; }
+  .advice-text{ text-align:left; font-size:15px; line-height:1.8; white-space:pre-wrap; margin-bottom:16px; max-height:60vh; overflow:auto; -webkit-user-select:text; user-select:text; }
+  .action-btn.ai{ background:var(--primary); color:#fff; border-color:transparent; }
+  .ai-input{ min-height:48px !important; height:48px; margin-bottom:8px; resize:none !important; }
+
+  /* ---- AIタブ(チャット) ---- */
+  .mode-switch.six{ grid-template-columns:repeat(6,1fr); gap:2px; }
+  .mode-switch.six .mode-btn{ font-size:11.5px; padding:8px 0; letter-spacing:-0.2px; }
+  .ai-bar{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .ai-chip{
+    flex:1; min-width:0; min-height:48px; text-align:left;
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    color:var(--text); padding:8px 12px; font-size:13px; font-weight:700; line-height:1.4;
+  }
+  .ai-chip small{ display:block; color:var(--sub); font-weight:500; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ai-icon-btn{
+    width:48px; height:48px; border-radius:14px; font-size:20px;
+    background:var(--card); border:1px solid var(--line); color:var(--text); flex:none;
+  }
+  .chat-log{ display:flex; flex-direction:column; gap:12px; min-height:240px; padding-bottom:12px; }
+  .bubble{
+    max-width:88%; padding:12px 14px; border-radius:18px; font-size:15px; line-height:1.75;
+    white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text;
+  }
+  .bubble.ai{ align-self:flex-start; background:var(--card); border:1px solid var(--line); border-bottom-left-radius:6px; }
+  .bubble.me{ align-self:flex-end; background:var(--primary); color:#fff; border-bottom-right-radius:6px; }
+  .bubble.err{ border-color:var(--danger); color:var(--danger); }
+  .bubble .thumbs{ display:flex; gap:4px; flex-wrap:wrap; margin-bottom:8px; }
+  .bubble .thumbs img{ width:52px; height:52px; object-fit:cover; border-radius:8px; }
+  .bubble .thumbs span{ font-size:12px; opacity:.85; align-self:center; }
+  .typing{ display:inline-flex; gap:4px; }
+  .typing i{ width:8px; height:8px; border-radius:50%; background:var(--sub); animation:blink 1.2s infinite; }
+  .typing i:nth-child(2){ animation-delay:.2s } .typing i:nth-child(3){ animation-delay:.4s }
+  @keyframes blink{ 0%,80%,100%{opacity:.25} 40%{opacity:1} }
+  .suggest{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .suggest button{
+    background:var(--card2); border:1px solid var(--line); color:var(--text);
+    border-radius:999px; padding:10px 14px; font-size:13px; font-weight:600; min-height:44px;
+  }
+  .composer{
+    position:sticky; bottom:0; z-index:15;
+    margin:8px -16px 0; padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+    background:var(--bg-blur); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+  }
+  .composer-row{ display:flex; gap:8px; align-items:flex-end; }
+  .plus-btn,.send-btn{ flex:none; height:48px; border-radius:24px; border:none; font-weight:800; }
+  .plus-btn{ width:48px; font-size:26px; background:var(--card2); color:var(--text); border:1px solid var(--line); }
+  .send-btn{ padding:0 18px; font-size:15px; background:var(--primary); color:#fff; }
+  .send-btn:disabled{ opacity:.45; }
+  #chatInput{
+    flex:1; min-width:0; resize:none; max-height:132px; min-height:48px; height:48px;
+    background:var(--card); border:1px solid var(--line); border-radius:24px;
+    color:var(--text); font-family:inherit; font-size:16px; padding:12px 16px; line-height:1.4;
+  }
+  #chatInput:focus{ outline:2px solid var(--primary); border-color:var(--primary); }
+  .attach-row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .attach-row:empty{ display:none; }
+  .attach-chip{
+    display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:4px 6px 4px 4px; font-size:12px; max-width:100%;
+  }
+  .attach-chip img{ width:40px; height:40px; object-fit:cover; border-radius:8px; }
+  .attach-chip b{ display:block; font-size:12px; } .attach-chip span{ color:var(--sub); }
+  .attach-chip button{ width:30px; height:30px; border:none; border-radius:50%; background:var(--card2); color:var(--text); font-size:14px; }
+  .cmp-toggle{ display:flex; align-items:center; gap:8px; font-size:13px; padding:4px 2px; }
+  .cmp-toggle input{ width:20px; height:20px; }
+
+  /* ---- ボトムシート ---- */
+  .sheet-overlay{ display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; align-items:flex-end; justify-content:center; }
+  .sheet-overlay.show{ display:flex; }
+  .sheet{
+    width:100%; max-width:480px; max-height:90vh; overflow:auto;
+    background:var(--card); border-radius:22px 22px 0 0; border:1px solid var(--line);
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom));
+  }
+  .sheet h2{ font-size:17px; margin:0 0 14px; }
+  .field-label{ font-size:13px; font-weight:700; color:var(--sub); margin:14px 0 6px; display:block; }
+  .field{
+    width:100%; min-height:48px; font-size:16px; font-family:inherit;
+    background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+  }
+  .field:focus{ outline:2px solid var(--primary); }
+  .sheet-preview{ margin-top:14px; padding:12px; border-radius:12px; background:var(--card2); font-size:14px; line-height:1.6; }
+  .sheet-actions{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+  .sheet-actions.one{ grid-template-columns:1fr; }
+  .sheet .action-btn{ width:100%; }
+  .ref-item{ display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--card2); border-radius:12px; margin-bottom:8px; font-size:14px; }
+  .ref-item span{ flex:1; min-width:0; }
+  .ref-item small{ display:block; color:var(--sub); }
+  .ref-item button{ min-height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--danger); background:transparent; color:var(--danger); font-weight:700; }
+  body.ai-mode .toast{ bottom:calc(104px + env(safe-area-inset-bottom)); }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🎯 アーチェリー得点計算</h1>
-  <div class="save-status" id="saveStatus"></div>
-
-  <div class="mode-switch">
-    <button class="mode-btn" id="modeBtn6" onclick="setMode('6')">6本ずつ</button>
-    <button class="mode-btn" id="modeBtn36" onclick="setMode('36')">36本(6立)</button>
-    <button class="mode-btn" id="modeBtn72" onclick="setMode('72')">72本(前半/後半)</button>
-    <button class="mode-btn" id="modeBtnIn" onclick="setMode('indoor')">インドア(18m・60本)</button>
-    <button class="mode-btn" id="modeBtnCount" onclick="setMode('count')">本数カウント</button>
-  </div>
+  <header class="app-header">
+    <div class="title-row">
+      <h1>🎯 アーチェリー得点計算</h1>
+      <div class="save-status" id="saveStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="mode-switch six" role="tablist" aria-label="記録モード">
+      <button class="mode-btn" id="modeBtn6" role="tab" onclick="setMode('6')">6本<br>ずつ</button>
+      <button class="mode-btn" id="modeBtn36" role="tab" onclick="setMode('36')">36本<br>(6立)</button>
+      <button class="mode-btn" id="modeBtn72" role="tab" onclick="setMode('72')">72本<br>前後半</button>
+      <button class="mode-btn" id="modeBtnIn" role="tab" onclick="setMode('indoor')">インドア<br>60本</button>
+      <button class="mode-btn" id="modeBtnCount" role="tab" onclick="setMode('count')">本数<br>カウント</button>
+      <button class="mode-btn" id="modeBtnAI" role="tab" onclick="setMode('ai')">🤖AI<br>コーチ</button>
+    </div>
+    <div class="mode-caption" id="modeCaption"></div>
+  </header>
 
   <!-- ============ 6本ずつバージョン ============ -->
   <div id="mode6Wrap">
@@ -690,7 +758,7 @@
         <div class="stat-value" id="avgScore6">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore6">-</div>
       </div>
     </div>
@@ -701,13 +769,18 @@
     <div class="limit-note" id="limitNote6">0 / 6 本</div>
 
     <div class="buttons" id="buttonGrid6"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo6()">↩ 戻す</button>
+      <button class="action-btn newset" onclick="startNewSet6()">✅ 保存して次へ</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（点数とは別に、目安の場所をタップ）</div>
+      <div class="section-title">🎯 着弾位置メモ（任意）</div>
       <div id="targetHolder6"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount6">マーク 0個</span>
+        <button class="target-mini-btn" onclick="openPhoto('6')">📷 写真から読み取る</button>
         <button class="target-mini-btn" onclick="resetTargetZoom6()">🔄 ズームを戻す</button>
         <button class="target-mini-btn" onclick="undoMark6()">↩ マークを一つ消す</button>
       </div>
@@ -718,10 +791,6 @@
       <textarea id="memoInput6" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo6()">↩ 一つ戻す</button>
-      <button class="action-btn newset" onclick="startNewSet6()">✅ この記録を保存して次へ</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV6()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetAll6()">🗑 全部消す</button>
@@ -758,7 +827,7 @@
         <div class="stat-value" id="avgScore36">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore36">-</div>
       </div>
     </div>
@@ -772,13 +841,18 @@
     </div>
 
     <div class="buttons" id="buttonGrid36"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo36()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtn36" onclick="nextEnd36()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolder36"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount36">マーク 0個</span>
+        <button class="target-mini-btn" onclick="openPhoto('36')">📷 写真から読み取る</button>
         <button class="target-mini-btn" onclick="resetTargetZoom36()">🔄 ズームを戻す</button>
         <button class="target-mini-btn" onclick="undoMark36()">↩ マークを一つ消す</button>
       </div>
@@ -789,10 +863,6 @@
       <textarea id="memoInput36" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo36()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtn36" onclick="nextEnd36()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV36()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound36()">🗑 このラウンドを全部消す</button>
@@ -827,12 +897,12 @@
         <div class="stat-value" id="avgScore72">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScore72">-</div>
       </div>
     </div>
 
-    <div class="stats">
+    <div class="stats two">
       <div class="stat-card">
         <div class="stat-label">前半合計(1〜36本)</div>
         <div class="stat-value" id="firstHalfScore72">0</div>
@@ -852,13 +922,18 @@
     </div>
 
     <div class="buttons" id="buttonGrid72"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undo72()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtn72" onclick="nextEnd72()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolder72"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大6個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大6個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCount72">マーク 0個</span>
+        <button class="target-mini-btn" onclick="openPhoto('72')">📷 写真から読み取る</button>
         <button class="target-mini-btn" onclick="resetTargetZoom72()">🔄 ズームを戻す</button>
         <button class="target-mini-btn" onclick="undoMark72()">↩ マークを一つ消す</button>
       </div>
@@ -869,10 +944,6 @@
       <textarea id="memoInput72" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undo72()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtn72" onclick="nextEnd72()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSV72()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRound72()">🗑 このラウンドを全部消す</button>
@@ -907,12 +978,12 @@
         <div class="stat-value" id="avgScoreIn">0.0</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">最高得点(1本)</div>
+        <div class="stat-label">最高(1本)</div>
         <div class="stat-value" id="bestScoreIn">-</div>
       </div>
     </div>
 
-    <div class="stats">
+    <div class="stats two">
       <div class="stat-card">
         <div class="stat-label">前半合計(1〜30本)</div>
         <div class="stat-value" id="firstHalfScoreIn">0</div>
@@ -932,13 +1003,18 @@
     </div>
 
     <div class="buttons" id="buttonGridIn"></div>
+    <div class="actions main">
+      <button class="action-btn undo" onclick="undoIn()">↩ 戻す</button>
+      <button class="action-btn newset" id="nextEndBtnIn" onclick="nextEndIn()">次の立へ ▶</button>
+    </div>
 
     <div class="target-section">
-      <div class="section-title">🎯 着弾位置メモ（この立の分だけ表示・点数は別入力）</div>
+      <div class="section-title">🎯 着弾位置メモ（この立・任意）</div>
       <div id="targetHolderIn"></div>
-      <div class="target-hint">タップした場所にそのままマークが付きます（最大3個）。重なった所はオレンジ色に変わり「×2」のように数を表示します。点数は上のボタンで入力してください。2本指のピンチで拡大・ドラッグで移動できます</div>
+      <div class="target-hint">的をタップすると着弾位置のマークが付きます（最大3個）。点数は上のボタンで入力します。2本指で拡大できます。</div>
       <div class="target-mini-actions">
         <span class="target-count" id="targetCountIn">マーク 0個</span>
+        <button class="target-mini-btn" onclick="openPhoto('indoor')">📷 写真から読み取る</button>
         <button class="target-mini-btn" onclick="resetTargetZoomIn()">🔄 ズームを戻す</button>
         <button class="target-mini-btn" onclick="undoMarkIn()">↩ マークを一つ消す</button>
       </div>
@@ -949,10 +1025,6 @@
       <textarea id="memoInputIn" class="memo-textarea" placeholder="風の強さ、フォームの調子、気づいたことなど"></textarea>
     </div>
 
-    <div class="actions">
-      <button class="action-btn undo" onclick="undoIn()">↩ 一つ戻す</button>
-      <button class="action-btn newset" id="nextEndBtnIn" onclick="nextEndIn()">次の立へ ▶</button>
-    </div>
     <div class="actions">
       <button class="action-btn export" onclick="exportCSVIn()">📄 CSVで書き出す</button>
       <button class="action-btn reset" onclick="resetCurrentRoundIn()">🗑 このラウンドを全部消す</button>
@@ -983,9 +1055,9 @@
       <button class="count-btn plus-big" onclick="addCount(6)">+6</button>
     </div>
 
-    <div class="actions">
-      <button class="action-btn newset" onclick="startNewSetCount()">✅ この本数を保存して次へ</button>
-      <button class="action-btn reset" onclick="resetAllCount()">🗑 今回の本数を0に戻す</button>
+    <div class="actions main" style="grid-template-columns:2fr 1fr">
+      <button class="action-btn newset" onclick="startNewSetCount()">✅ 保存して次へ</button>
+      <button class="action-btn reset" onclick="resetAllCount()">🗑 0に戻す</button>
     </div>
 
     <div class="section-title">📚 過去の記録(本数カウント)</div>
@@ -994,10 +1066,28 @@
     </div>
   </div>
 
-  <div class="global-data-section">
-    <div class="section-title">💾 データの管理（3つのモード共通）</div>
+  <!-- ============ AIコーチ(チャット) ============ -->
+  <div id="modeAIWrap" class="hidden">
+    <div class="ai-bar">
+      <button class="ai-chip" id="aiDataBtn" onclick="openDataSheet()">📎 参照するデータ<small id="aiDataLabel">タップして選ぶ</small></button>
+      <button class="ai-icon-btn" onclick="openProfileSheet()" aria-label="プロフィール・お手本・AI設定">⚙️</button>
+      <button class="ai-icon-btn" onclick="chatReset()" aria-label="会話をリセット">🗑</button>
+    </div>
+    <div class="chat-log" id="chatLog" aria-live="polite"></div>
+    <div class="composer">
+      <div class="attach-row" id="attachRow"></div>
+      <label class="cmp-toggle hidden" id="cmpToggle"><input type="checkbox" id="cmpRef" checked> お手本フォームと比べてもらう</label>
+      <div class="composer-row">
+        <button class="plus-btn" onclick="openAttachSheet()" aria-label="動画・写真を追加">＋</button>
+        <textarea id="chatInput" rows="1" placeholder="AIコーチに質問する" enterkeyhint="enter"></textarea>
+        <button class="send-btn" id="chatSend">送信</button>
+      </div>
+    </div>
+  </div>
+  <div class="global-data-section" id="globalData">
+    <div class="section-title">💾 データの管理（全モード共通）</div>
     <div class="actions">
-      <button class="action-btn export" onclick="exportAllCSV()">📄 全データを1つのCSVで書き出す</button>
+      <button class="action-btn export" onclick="exportAllCSV()">📄 全データをCSVで書き出す</button>
       <button class="action-btn export" onclick="exportBackupJSON()">💾 バックアップを書き出す</button>
     </div>
     <div class="actions">
@@ -1005,6 +1095,7 @@
     </div>
     <input type="file" id="importFileInput" accept="application/json" style="display:none" onchange="importBackupJSON(event)">
     <div class="target-hint">書き出したバックアップ(JSON)を別の端末やブラウザでも読み込めます。読み込むと今の記録は上書きされるので注意してください</div>
+
   </div>
 </div>
 
@@ -1014,6 +1105,108 @@
     <div class="modal-buttons" id="modalButtons">
       <button class="modal-btn cancel" id="modalCancelBtn">キャンセル</button>
       <button class="modal-btn confirm" id="modalConfirmBtn">削除する</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="photoInput" accept="image/*" style="display:none">
+
+<div class="modal-overlay" id="photoOverlay">
+  <div class="modal-box photo-box">
+    <div class="photo-step" id="photoStep"></div>
+    <canvas id="photoCanvas" class="photo-canvas"></canvas>
+    <div class="photo-warn hidden" id="photoWarn">⚠ 矢が密集・重なっている可能性があります。写真を見て、点を足したり消したりして確認してください。</div>
+    <div class="photo-score hidden" id="photoScoreBox">
+      <label class="cmp-toggle"><input type="checkbox" id="photoScoreOn" checked> 点数も入力する（的の外・見つからない矢は M）</label>
+      <div class="photo-score-row">打った本数 <select id="photoShots" class="field"></select></div>
+      <div class="photo-score-sum" id="photoScoreSum"></div>
+    </div>
+    <div class="photo-note">的紙の白い四角い枠の内側の矢だけを読み取ります。写真はこの画面を閉じると破棄されます（保存しません）。</div>
+    <div class="photo-buttons">
+      <button class="modal-btn cancel" id="photoCancel">閉じる</button>
+      <button class="modal-btn cancel" id="photoRedo">やり直す</button>
+      <button class="modal-btn confirm" id="photoGo" style="background:var(--primary)">次へ</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="attachFile" style="display:none">
+
+<div class="sheet-overlay" id="dataSheet">
+  <div class="sheet">
+    <h2>📎 参照するデータを選ぶ</h2>
+    <label class="field-label" for="dsMode">モード</label>
+    <select class="field" id="dsMode">
+      <option value="">データなし（質問だけ）</option>
+      <option value="6">6本ずつ</option>
+      <option value="36">36本(6立)</option>
+      <option value="72">72本(前半/後半)</option>
+      <option value="indoor">インドア18m・60本</option>
+    </select>
+    <label class="field-label" for="dsRange">いつのデータ</label>
+    <select class="field" id="dsRange">
+      <option value="latest">いちばん新しい保存済み1回</option>
+      <option value="current">いま記録中のもの</option>
+      <option value="one">特定の1回を選ぶ</option>
+      <option value="7">直近7日間</option>
+      <option value="30">直近30日間</option>
+      <option value="90">直近90日間</option>
+      <option value="custom">期間を指定</option>
+      <option value="all">すべて</option>
+    </select>
+    <div id="dsRecWrap" class="hidden">
+      <label class="field-label" for="dsRec">どの1回</label>
+      <select class="field" id="dsRec"></select>
+    </div>
+    <div id="dsCustomWrap" class="hidden">
+      <label class="field-label" for="dsFrom">開始日</label>
+      <input class="field" type="date" id="dsFrom">
+      <label class="field-label" for="dsTo">終了日</label>
+      <input class="field" type="date" id="dsTo">
+    </div>
+    <div class="sheet-preview" id="dsPreview"></div>
+    <div class="sheet-actions">
+      <button class="action-btn" id="dsCancel">キャンセル</button>
+      <button class="action-btn newset" id="dsOk">この内容で決定</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="attachSheet">
+  <div class="sheet">
+    <h2>＋ 追加する</h2>
+    <div class="sheet-actions one" style="margin-top:0">
+      <button class="action-btn" onclick="pickAttach('video','ask')">🎬 自分の射形の動画を質問に添付</button>
+      <button class="action-btn" onclick="pickAttach('image','ask')">🖼 写真を質問に添付</button>
+      <button class="action-btn" onclick="pickAttach('video','ref')">⭐ 動画を「お手本フォーム」として登録</button>
+      <button class="action-btn" onclick="closeSheet('attachSheet')">キャンセル</button>
+    </div>
+    <div class="target-hint" style="margin-top:14px">動画は等間隔に切り出した静止画（約8枚）としてAIに見てもらいます。1射分（10〜20秒）の動画がおすすめです。動画そのものは保存・送信されません。</div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="profileSheet">
+  <div class="sheet">
+    <h2>⚙️ プロフィール・お手本・AI設定</h2>
+    <label class="field-label" for="pfHand">利き手（目）</label>
+    <select class="field" id="pfHand"><option value="">未設定</option><option>右利き</option><option>左利き</option></select>
+    <label class="field-label" for="pfBow">弓の種類</label>
+    <select class="field" id="pfBow"><option value="">未設定</option><option>リカーブ</option><option>コンパウンド</option><option>ベアボウ</option></select>
+    <label class="field-label" for="pfNote">経験・気になっていること（任意）</label>
+    <input class="field" id="pfNote" placeholder="例：始めて1年、左にばらつきやすい" maxlength="120">
+
+    <label class="field-label">お手本フォーム（きれいに打てている動画）</label>
+    <div id="refList"></div>
+    <div class="target-hint" style="text-align:left;margin:4px 0 0">登録は画面の「＋」→「お手本フォームとして登録」から。3つまで保存し、4つ目からは古いものが自動で消えます。比較に使うのは「⭐」のものです。</div>
+
+    <label class="field-label" for="aiUrlInput">AIサーバーのURL</label>
+    <input id="aiUrlInput" class="field" type="url" placeholder="https://….workers.dev" autocapitalize="off" autocomplete="off">
+    <label class="field-label" for="aiPassInput">パスフレーズ</label>
+    <input id="aiPassInput" class="field" type="password" autocomplete="off">
+    <div class="target-hint" style="text-align:left;margin-top:8px">写真・動画のフレーム・記録はAIサービスに送られます。サーバーの作り方は worker/README.md を見てください。</div>
+    <div class="sheet-actions">
+      <button class="action-btn" onclick="closeSheet('profileSheet')">閉じる</button>
+      <button class="action-btn newset" onclick="saveProfile()">保存</button>
     </div>
   </div>
 </div>
@@ -1106,13 +1299,15 @@
     }
     sortedWithIndex(arrows).forEach((a)=>{
       const chip = document.createElement('span');
-      chip.className = 'chip' + (a.label==='X' ? ' x-chip' : '');
+      chip.className = 'chip';
+      chip.dataset.v = a.label;
       const textSpan = document.createElement('span');
       textSpan.textContent = (a.label==='0' ? 'M' : a.label);
       chip.appendChild(textSpan);
       const delBtn = document.createElement('button');
       delBtn.className = 'chip-del';
       delBtn.textContent = '×';
+      delBtn.setAttribute('aria-label','この1本を削除');
       delBtn.addEventListener('click', ()=> onDelete(a.idx));
       chip.appendChild(delBtn);
       container.appendChild(chip);
@@ -1339,6 +1534,15 @@
      モード切り替え
      ============================================================ */
   let currentMode = '6';
+  const MODE_CAPTIONS = {
+    '6':'6本ずつ：6本を1セットで記録します',
+    '36':'36本(6立)：6本×6立のラウンド',
+    '72':'72本：前半36本＋後半36本のラウンド',
+    'indoor':'インドア 18m・60本：3本×20立（3スポット）',
+    'count':'本数カウント：点数なしで打った本数だけ数えます',
+    'ai':'AIコーチ：記録や射形の動画を見てアドバイスします'
+  };
+  const MODE_KEY = 'archery-last-mode';
   function setMode(mode){
     currentMode = mode;
     document.getElementById('mode6Wrap').classList.toggle('hidden', mode !== '6');
@@ -1346,11 +1550,18 @@
     document.getElementById('mode72Wrap').classList.toggle('hidden', mode !== '72');
     document.getElementById('modeInWrap').classList.toggle('hidden', mode !== 'indoor');
     document.getElementById('modeCountWrap').classList.toggle('hidden', mode !== 'count');
-    document.getElementById('modeBtn6').classList.toggle('active', mode === '6');
-    document.getElementById('modeBtn36').classList.toggle('active', mode === '36');
-    document.getElementById('modeBtn72').classList.toggle('active', mode === '72');
-    document.getElementById('modeBtnIn').classList.toggle('active', mode === 'indoor');
-    document.getElementById('modeBtnCount').classList.toggle('active', mode === 'count');
+    document.getElementById('modeAIWrap').classList.toggle('hidden', mode !== 'ai');
+    document.getElementById('globalData').classList.toggle('hidden', mode === 'ai');
+    document.body.classList.toggle('ai-mode', mode === 'ai');
+    const ids = {'6':'modeBtn6','36':'modeBtn36','72':'modeBtn72','indoor':'modeBtnIn','count':'modeBtnCount','ai':'modeBtnAI'};
+    Object.keys(ids).forEach(k=>{
+      const el = document.getElementById(ids[k]);
+      el.classList.toggle('active', mode === k);
+      el.setAttribute('aria-selected', mode === k ? 'true' : 'false');
+    });
+    document.getElementById('modeCaption').textContent = MODE_CAPTIONS[mode] || '';
+    try{ localStorage.setItem(MODE_KEY, mode); }catch(e){}
+    window.scrollTo(0, 0);
   }
 
   /* ============================================================
@@ -1756,7 +1967,11 @@
     const arrows = currentEndArrows36();
     if(arrows.length === 0){
       if(currentEndIndex36() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      current36.ends.pop(); current36.endMarks.pop(); current36.endMemos.pop();
+      currentEndArrows36().pop();
+      render36();
+      await saveData36();
       return;
     }
     arrows.pop();
@@ -2121,7 +2336,11 @@
     const arrows = currentEndArrows72();
     if(arrows.length === 0){
       if(currentEndIndex72() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      current72.ends.pop(); current72.endMarks.pop(); current72.endMemos.pop();
+      currentEndArrows72().pop();
+      render72();
+      await saveData72();
       return;
     }
     arrows.pop();
@@ -2486,7 +2705,11 @@
     const arrows = currentEndArrowsIn();
     if(arrows.length === 0){
       if(currentEndIndexIn() === 0){ return; }
-      showToast('この立はまだ0本です。前の立の記録を消したい場合は「×」で削除してください。');
+      // 立の最初なら、前の立に戻って最後の1本を消す
+      currentIn.ends.pop(); currentIn.endMarks.pop(); currentIn.endMemos.pop();
+      currentEndArrowsIn().pop();
+      renderIn();
+      await saveDataIn();
       return;
     }
     arrows.pop();
@@ -2580,7 +2803,7 @@
     const curIdxIn = currentEndIndexIn();
     const halfNameIn = curIdxIn < 10 ? '前半' : '後半';
     const endInHalfIn = (curIdxIn % 10) + 1;
-    document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<6 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
+    document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<10 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
     document.getElementById('endCountTextIn').textContent =
       halfNameIn + ' ' + endInHalfIn + '立目（通算' + (curIdxIn+1) + '立目）：' + activeArrows.length + ' / ' + ARROWS_PER_ENDIn + ' 本';
 
@@ -3048,6 +3271,779 @@
     downloadCSV(rows, 'archery_all_data_' + new Date().toISOString().slice(0,10) + '.csv');
   }
 
+
+  /* ============================================================
+     AI連携(写真から矢を読み取る / AIコーチのチャット) ※中継サーバー経由
+     ============================================================ */
+  const AI_KEY = 'archery-ai-settings';
+  const PROF_KEY = 'archery-ai-profile';
+  const SEL_KEY = 'archery-ai-sel';
+  const CHAT_KEY = 'archery-chat';
+  function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+  function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+  function aiSettings(){ return lsGet(AI_KEY, {}); }
+  function $(id){ return document.getElementById(id); }
+  function openSheet(id){ $(id).classList.add('show'); }
+  function closeSheet(id){ $(id).classList.remove('show'); }
+  ['dataSheet','attachSheet','profileSheet'].forEach(id=>{
+    $(id).addEventListener('click', (e)=>{ if(e.target === $(id)) closeSheet(id); });
+  });
+
+  async function aiPost(path, body, timeoutMs){
+    const st = aiSettings();
+    if(!st.url){
+      showToast('先に「⚙️」でAIサーバーのURLを入力してください');
+      if(currentMode !== 'ai') setMode('ai');
+      openProfileSheet();
+      throw new Error('NOCONFIG');
+    }
+    const ctl = new AbortController();
+    const timer = setTimeout(()=> ctl.abort(), timeoutMs || 90000);
+    try{
+      const res = await fetch(st.url + path, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'X-App-Pass': st.pass || '' },
+        body: JSON.stringify(body),
+        signal: ctl.signal
+      });
+      let data = null;
+      try{ data = await res.json(); }catch(e){}
+      if(!res.ok){ const err = new Error((data && data.error) || ('通信エラー (' + res.status + ')')); err.code = data && data.code; throw err; }
+      return data;
+    }catch(e){
+      if(e.name === 'AbortError') throw new Error('時間がかかりすぎました。もう一度試してください');
+      if(e.message === 'Failed to fetch') throw new Error('サーバーに接続できません。URLと通信状況を確認してください');
+      throw e;
+    }finally{ clearTimeout(timer); }
+  }
+  function aiErrorToast(e){
+    if(e && e.message === 'NOCONFIG') return;
+    showToast('⚠ ' + (e && e.message ? e.message : 'エラーが発生しました'));
+  }
+
+  /* ---------- 写真 → 着弾マーク ---------- */
+  const PHOTO_TARGETS = {
+    '6':  { tri:false, arrows:()=> current6.arrows, marks:()=> current6.marks,       max:()=> MAX_ARROWS6,       done: async()=>{ render6();  await saveData6(); } },
+    '36': { tri:false, arrows:()=> currentEndArrows36(), marks:()=> currentEndMarks36(),  max:()=> ARROWS_PER_END,    done: async()=>{ render36(); await saveData36(); } },
+    '72': { tri:false, arrows:()=> currentEndArrows72(), marks:()=> currentEndMarks72(),  max:()=> ARROWS_PER_END,    done: async()=>{ render72(); await saveData72(); } },
+    'indoor': { tri:true, arrows:()=> currentEndArrowsIn(), marks:()=> currentEndMarksIn(), max:()=> ARROWS_PER_ENDIn, done: async()=>{ renderIn(); await saveDataIn(); } }
+  };
+  const photo = { mode:null, tri:false, src:null, full:null, uncertain:false, step:'', cx:0, cy:0, ex:0, ey:0, r:0, pts:[], busy:false };
+  const photoCv = $('photoCanvas');
+  const photoInput = $('photoInput');
+  const photoGo = $('photoGo');
+  const photoRedo = $('photoRedo');
+
+  function openPhoto(mode){
+    photo.mode = mode;
+    photo.tri = !!PHOTO_TARGETS[mode].tri;
+    photoInput.value = '';
+    photoInput.click();
+  }
+  function loadImageToCanvas(file, maxSide){
+    return new Promise((resolve, reject)=>{
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = ()=>{
+        const sc = Math.min(1, maxSide / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * sc);
+        c.height = Math.round(im.naturalHeight * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c);
+      };
+      im.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+      im.src = url;
+    });
+  }
+  photoInput.addEventListener('change', async ()=>{
+    const f = photoInput.files && photoInput.files[0];
+    if(!f) return;
+    try{
+      photo.full = await loadImageToCanvas(f, 2400);     // 読み取り用(高解像度)
+      const sc = Math.min(1, 1280 / Math.max(photo.full.width, photo.full.height));
+      const c = document.createElement('canvas');          // 画面表示用
+      c.width = Math.round(photo.full.width * sc); c.height = Math.round(photo.full.height * sc);
+      c.getContext('2d').drawImage(photo.full, 0, 0, c.width, c.height);
+      photo.src = c;
+      photoStart();
+    }catch(e){ showToast('⚠ ' + e.message); }
+  });
+
+  function photoStart(){
+    photo.step = 'center'; photo.pts = []; photo.busy = false; photo.r = 0; photo.uncertain = false;
+    $('photoOverlay').classList.add('show');
+    photoRender();
+  }
+  function photoClose(){
+    $('photoOverlay').classList.remove('show');
+    photo.src = null; photo.full = null; photo.pts = []; photo.busy = false;   // 写真は破棄
+    photoCv.width = photoCv.height = 1;
+  }
+  // 3スポット用: 上の的と下の的の中心から、3つの的面の中心・半径を求める
+  function triFaces(){
+    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy;
+    return [0,0.5,1].map(t=>({ x: photo.cx + dx*t, y: photo.cy + dy*t }));
+  }
+  function photoRender(){
+    const src = photo.src; if(!src) return;
+    const maxW = Math.min(window.innerWidth - 72, 420);
+    photoCv.width = src.width; photoCv.height = src.height;
+    photoCv.style.width = maxW + 'px';
+    photoCv.style.height = (src.height * maxW / src.width) + 'px';
+    const g = photoCv.getContext('2d');
+    g.drawImage(src, 0, 0);
+    const u = src.width / 200;
+    function dot(x, y, color, label){
+      g.beginPath(); g.arc(x, y, 3.2*u, 0, Math.PI*2);
+      g.fillStyle = color; g.fill(); g.lineWidth = 0.8*u; g.strokeStyle = '#fff'; g.stroke();
+      if(label){ g.fillStyle = '#000'; g.font = 'bold ' + (3.6*u) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y); }
+    }
+    if(photo.step !== 'center') dot(photo.cx, photo.cy, '#00e5ff');
+    if(photo.tri && photo.step !== 'center' && photo.step !== 'edge') dot(photo.ex, photo.ey, '#00e5ff');
+    if(photo.r > 0 && photo.step !== 'center' && photo.step !== 'edge'){
+      g.lineWidth = 0.9*u; g.strokeStyle = '#00e5ff'; g.setLineDash([3*u, 2*u]);
+      (photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}]).forEach(f=>{
+        g.beginPath(); g.arc(f.x, f.y, photo.r, 0, Math.PI*2); g.stroke();
+      });
+      g.setLineDash([]);
+    }
+    if(photo.step === 'review') photo.pts.forEach((p, i)=> dot(p.x, p.y, '#ff5a1f', String(i+1)));
+    const stepEl = $('photoStep');
+    photoRedo.disabled = photo.busy;
+    photoGo.disabled = false;
+    if(photo.step === 'center'){
+      stepEl.textContent = photo.tri ? '① いちばん上の的の中心（真ん中）をタップしてください' : '① 的の中心（真ん中）をタップしてください';
+      photoGo.textContent = '次へ'; photoGo.disabled = true;
+    } else if(photo.step === 'edge'){
+      stepEl.textContent = photo.tri ? '② いちばん下の的の中心をタップしてください' : '② 的の一番外側の縁をタップしてください（どの方向でもOK）';
+      photoGo.textContent = '次へ'; photoGo.disabled = true;
+    } else if(photo.step === 'ready'){
+      stepEl.textContent = '水色の点線が的の外周に合っていれば「読み取る」を押してください。ずれていたら「やり直す」です。';
+      photoGo.textContent = '🤖 読み取る';
+    } else if(photo.step === 'review'){
+      stepEl.textContent = photo.pts.length
+        ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をタップで削除・写真をタップで追加できます。')
+        : '矢が見つかりませんでした。写真をタップして手動で追加できます。';
+      photoGo.textContent = '的に追加 (' + photo.pts.length + ')';
+      photoGo.disabled = photo.pts.length === 0;
+    }
+    if(photo.busy){ photoGo.textContent = '読み取り中…'; photoGo.disabled = true; }
+    photoReviewExtras();
+  }
+  // 確認画面: 密集の警告と、点数入力(足りない分はM)の設定
+  function photoReviewExtras(){
+    const review = photo.step === 'review' && !photo.busy;
+    $('photoWarn').classList.toggle('hidden', !(review && photo.uncertain));
+    const box = $('photoScoreBox');
+    const t = PHOTO_TARGETS[photo.mode];
+    const canScore = review && t && t.arrows().length === 0;
+    box.classList.toggle('hidden', !review);
+    if(!review) return;
+    const on = $('photoScoreOn'), sel = $('photoShots');
+    on.parentElement.classList.toggle('hidden', !canScore);
+    sel.parentElement.classList.toggle('hidden', !canScore || !on.checked);
+    if(!canScore){
+      $('photoScoreSum').textContent = 'この立にはすでに点数が入力されているため、着弾位置のマークだけ追加します。';
+      return;
+    }
+    const cap = t.max();
+    if(sel.options.length !== cap){
+      sel.innerHTML = '';
+      for(let i=1;i<=cap;i++){ const o = document.createElement('option'); o.value = i; o.textContent = i + '本'; sel.appendChild(o); }
+      sel.value = cap;
+    }
+    if(!on.checked){ $('photoScoreSum').textContent = '着弾位置のマークだけ追加します（点数は自分で入力）。'; return; }
+    const shots = +sel.value;
+    const list = photo.pts.slice(0, shots).map(photoScoreOf);
+    const miss = list.filter(x=>x.label === '0').length + Math.max(0, shots - photo.pts.length);
+    $('photoScoreSum').textContent = '見つかった矢 ' + photo.pts.length + '本 → ' + list.map(x=>x.label==='0'?'M':x.label).join(' ') +
+      (shots > photo.pts.length ? ' ＋ M×' + (shots - photo.pts.length) + '（見つからなかった分）' : '') +
+      '／ M合計 ' + miss + '本' + (photo.pts.length > shots ? '（多い分は無視）' : '');
+  }
+  ['photoScoreOn','photoShots'].forEach(id=> $(id).addEventListener('change', photoReviewExtras));
+  photoCv.addEventListener('click', (e)=>{
+    if(photo.busy || !photo.src) return;
+    const rect = photoCv.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width * photoCv.width;
+    const y = (e.clientY - rect.top) / rect.height * photoCv.height;
+    if(photo.step === 'center'){
+      photo.cx = x; photo.cy = y; photo.step = 'edge';
+    } else if(photo.step === 'edge'){
+      photo.ex = x; photo.ey = y;
+      const d = Math.hypot(x - photo.cx, y - photo.cy);
+      if(d < photoCv.width * 0.05){ showToast('最初の点から離れた場所をタップしてください'); return; }
+      // 丸い的: 中心→縁までが半径 / 3スポット: 上下の的の中心間の距離の0.24倍が各的の半径
+      photo.r = photo.tri ? d * 0.24 : d;
+      photo.step = 'ready';
+    } else if(photo.step === 'review'){
+      const hit = photoCv.width * 0.04;
+      const idx = photo.pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < hit);
+      if(idx >= 0) photo.pts.splice(idx, 1); else photo.pts.push({x, y});
+    } else return;
+    photoRender();
+  });
+  photoRedo.addEventListener('click', ()=>{ photo.step = 'center'; photo.pts = []; photo.r = 0; photoRender(); });
+  $('photoCancel').addEventListener('click', photoClose);
+
+  // 写真上の点 → 的面の中の位置(半径=1の単位)。3スポットは一番近い的面を基準にする
+  function photoLocal(p){
+    if(!photo.tri) return { fx:(p.x - photo.cx) / photo.r, fy:(p.y - photo.cy) / photo.r, k:0 };
+    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy, d = Math.hypot(dx, dy);
+    const ux = dx / d, uy = dy / d, vx = uy, vy = -ux;      // 上→下 / 右 の単位ベクトル
+    const unit = d / 400;                                   // 1単位(的の高さ=600単位)あたりのpx
+    const mx = (photo.cx + photo.ex) / 2, my = (photo.cy + photo.ey) / 2;
+    const along = 300 + ((p.x - mx) * ux + (p.y - my) * uy) / unit;   // 0〜600
+    const across = ((p.x - mx) * vx + (p.y - my) * vy) / unit;
+    const k = Math.min(2, Math.max(0, Math.round((along - 100) / 200)));
+    return { fx: across / 96, fy: (along - (100 + 200*k)) / 96, k };
+  }
+  // 点数(的の外・白枠の中の的外は M)
+  function photoScoreOf(p){
+    const l = photoLocal(p), d = Math.hypot(l.fx, l.fy);
+    const ring = photo.tri ? 0.2 : 0.1;                     // 1点分のリング幅(半径=1)
+    if(d > 1) return { label:'0', value:0 };
+    if(d <= (photo.tri ? 0.1 : 0.05)) return { label:'X', value:10 };
+    const sc = 11 - Math.ceil(d / ring);
+    return sc <= 0 ? { label:'0', value:0 } : { label:String(sc), value:sc };
+  }
+  // 的ウィジェット上の0〜1の位置(的の外は縁にそろえる)
+  function photoPointToMark(p){
+    let { fx, fy, k } = photoLocal(p);
+    const d = Math.hypot(fx, fy);
+    if(d > 0.97){ fx *= 0.97 / d; fy *= 0.97 / d; }
+    const clamp = v => Math.min(1, Math.max(0, v));
+    if(!photo.tri) return { x: clamp(0.5 + fx * 0.48), y: clamp(0.5 + fy * 0.48) };
+    return { x: clamp((100 + fx * 96) / 200), y: clamp((100 + 200*k + fy * 96) / 600) };
+  }
+  // 読み取り用: 的の周りだけを切り出して(解像度を稼ぐ)送る
+  function photoCrop(){
+    const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
+    const m = photo.r * 1.25;
+    const x0 = Math.max(0, Math.min(...faces.map(f=>f.x)) - m), x1 = Math.min(photo.src.width,  Math.max(...faces.map(f=>f.x)) + m);
+    const y0 = Math.max(0, Math.min(...faces.map(f=>f.y)) - m), y1 = Math.min(photo.src.height, Math.max(...faces.map(f=>f.y)) + m);
+    const sf = photo.full.width / photo.src.width;           // 表示用→高解像度
+    const w = (x1 - x0) * sf, h = (y1 - y0) * sf;
+    const k = Math.min(1, 1280 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(photo.full, x0*sf, y0*sf, w, h, 0, 0, c.width, c.height);
+    const f = sf * k;                                        // 表示用座標 → 切り出し画像の座標
+    return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photo.r * f };
+  }
+  photoGo.addEventListener('click', async ()=>{
+    if(photo.step === 'ready'){
+      photo.busy = true; photoRender();
+      try{
+        const cr = photoCrop();
+        const b64 = cr.canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+        const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
+                                            faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
+        photo.pts = (r.arrows || []).map(a=>({ x: cr.x0 + a.x / cr.f, y: cr.y0 + a.y / cr.f }));
+        photo.uncertain = !!r.uncertain;
+        photo.step = 'review';
+      }catch(e){
+        if(e.code === 'busy'){
+          // AIが使えないときは、手動で矢の位置をタップして続けられる
+          photo.pts = []; photo.uncertain = false; photo.step = 'review';
+          showToast('⏳ いまはAIが使えません（無料枠の上限）。矢の位置を写真から手動でタップしてください');
+        } else aiErrorToast(e);
+      }
+      photo.busy = false; photoRender();
+    } else if(photo.step === 'review'){
+      const t = PHOTO_TARGETS[photo.mode];
+      const canScore = t.arrows().length === 0 && $('photoScoreOn').checked;
+      const marks = t.marks();
+      const room = Math.max(0, t.max() - marks.length);
+      let pts = photo.pts;
+      let missAdded = 0;
+      if(canScore){
+        const shots = +$('photoShots').value;
+        pts = pts.slice(0, shots);
+        const arrows = t.arrows();
+        pts.forEach(p=> arrows.push(photoScoreOf(p)));
+        missAdded = shots - pts.length;
+        for(let i=0;i<missAdded;i++) arrows.push({ label:'0', value:0 });
+      }
+      const conv = pts.map(photoPointToMark);
+      const add = conv.slice(0, room);
+      add.forEach(m=> marks.push(m));
+      photoClose();
+      await t.done();
+      showToast(canScore
+        ? ('✅ ' + pts.length + '本を読み取り' + (missAdded ? '、M×' + missAdded + 'を追加' : '') + 'しました')
+        : (conv.length > room ? ('マークは最大' + t.max() + '個のため、' + add.length + '個だけ追加しました') : ('✅ ' + add.length + '個のマークを追加しました')));
+    }
+  });
+
+  /* ============================================================
+     AIコーチ(チャット)
+     ============================================================ */
+  const MODE_NAMES = { '6':'6本ずつ', '36':'36本(6立)', '72':'72本(前半/後半)', 'indoor':'インドア18m・60本' };
+  const RANGE_NAMES = { latest:'最新の1回', current:'記録中', one:'特定の1回', '7':'直近7日', '30':'直近30日', '90':'直近90日', custom:'期間指定', all:'すべて' };
+
+  function parseJa(label){
+    const m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(label || '');
+    return m ? new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)) : null;
+  }
+  function fmtDate(d){
+    return d ? ((d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0')) : '日時不明';
+  }
+  const sumVals = arr => arr.reduce((s,a)=>s+a.value,0);
+
+  // モードごとの記録を共通の形にそろえる
+  function recordsFor(mode){
+    const out = [];
+    const add = (kind, idx, src, ends, distance, tri)=>{
+      const dateLabel = kind === 'cur' ? src.startedAt : (src.endedAt || src.startedAt);
+      const arrows = ends.flatMap(e=>e.arrows);
+      out.push({ id: kind + ':' + idx, kind, date: parseJa(dateLabel), distance, tri, ends, arrows,
+                 total: sumVals(arrows), count: arrows.length });
+    };
+    if(mode === '6'){
+      const f = (s, kind, i)=> add(kind, i, s, [{ label:'1セット', arrows:s.arrows, marks:s.marks||[], memo:s.memo||'' }], s.distance, false);
+      if(current6 && current6.arrows.length) f(current6, 'cur', 0);
+      allSessions6.forEach((s,i)=> f(s, 'past', i));
+    } else {
+      const cfg = {
+        '36': { cur:current36, past:pastRounds36, lab:i=>(i+1)+'立目', tri:false },
+        '72': { cur:current72, past:pastRounds72, lab:i=>(i<6?'前半':'後半')+((i%6)+1)+'立目', tri:false },
+        'indoor': { cur:currentIn, past:pastRoundsIn, lab:i=>(i<10?'前半':'後半')+((i%10)+1)+'立目', tri:true }
+      }[mode];
+      if(!cfg) return out;
+      const f = (r, kind, i)=>{
+        const ends = r.ends.map((e,k)=>({ label:cfg.lab(k), arrows:e, marks:(r.endMarks&&r.endMarks[k])||[], memo:(r.endMemos&&r.endMemos[k])||'' })).filter(e=>e.arrows.length);
+        if(ends.length) add(kind, i, r, ends, cfg.tri ? '18m(3スポット)' : r.distance, cfg.tri);
+      };
+      if(cfg.cur) f(cfg.cur, 'cur', 0);
+      cfg.past.forEach((r,i)=> f(r, 'past', i));
+    }
+    out.sort((a,b)=> (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+    out.forEach(r=>{ r.label = fmtDate(r.date) + '・' + (r.distance||'') + '・' + r.total + '点/' + r.count + '本' + (r.kind==='cur' ? '（記録中）' : ''); });
+    return out;
+  }
+  function selectRecords(sel){
+    if(!sel.mode) return [];
+    const all = recordsFor(sel.mode);
+    const pastOnly = all.filter(r=>r.kind==='past');
+    switch(sel.range){
+      case 'current': return all.filter(r=>r.kind==='cur');
+      case 'latest':  return pastOnly.slice(0,1);
+      case 'one':     return all.filter(r=>r.id === sel.recId);
+      case 'all':     return all;
+      case 'custom': {
+        const from = sel.from ? new Date(sel.from + 'T00:00:00') : null;
+        const to = sel.to ? new Date(sel.to + 'T23:59:59') : null;
+        return all.filter(r=> r.date && (!from || r.date >= from) && (!to || r.date <= to));
+      }
+      default: {
+        const days = parseInt(sel.range, 10);
+        const since = Date.now() - days * 86400000;
+        return all.filter(r=> r.date && r.date.getTime() >= since);
+      }
+    }
+  }
+
+  // 着弾位置を「的の半径=1」の単位にそろえる(右=+x、下=+y)
+  function normPoints(marks, tri){
+    return (marks || []).map(m=>{
+      if(!tri) return { x:(m.x-0.5)/0.48, y:(m.y-0.5)/0.48 };
+      const k = Math.min(2, Math.max(0, Math.floor(m.y*3)));
+      return { x:(m.x*200-100)/96, y:(m.y*600-(100+200*k))/96 };
+    });
+  }
+  function aggPoints(pts){
+    if(!pts.length) return null;
+    const mx = pts.reduce((s,p)=>s+p.x,0)/pts.length, my = pts.reduce((s,p)=>s+p.y,0)/pts.length;
+    const spread = Math.sqrt(pts.reduce((s,p)=>s+(p.x-mx)**2+(p.y-my)**2,0)/pts.length);
+    return { n:pts.length, mx, my, spread };
+  }
+  function offsetText(a){
+    if(!a) return '（着弾位置のメモなし）';
+    const dir = (v,pos,neg)=> Math.abs(v) < 0.05 ? '' : (v>0?pos:neg) + Math.abs(v).toFixed(2);
+    const lr = dir(a.mx,'右に','左に') || '左右はほぼ中心', ud = dir(a.my,'下に','上に') || '上下はほぼ中心';
+    return `${lr}／${ud}（マーク${a.n}個、ばらつき${a.spread.toFixed(2)}）`;
+  }
+  function distribution(arrows){
+    const c = {}; arrows.forEach(a=>{ const k = a.label==='0' ? 'M' : a.label; c[k] = (c[k]||0)+1; });
+    return ['X','10','9','8','7','6','5','4','3','2','1','M'].filter(k=>c[k]).map(k=>k+':'+c[k]).join(' ');
+  }
+  const arrowsText = arrows => arrows.map(a=> a.label==='0' ? 'M' : a.label).join(' ');
+
+  function buildDataContext(sel){
+    const recs = selectRecords(sel);
+    const prof = lsGet(PROF_KEY, {});
+    const lines = [];
+    const pf = [prof.hand && ('利き手:'+prof.hand), prof.bow && ('弓:'+prof.bow), prof.note && ('本人のメモ:'+prof.note)].filter(Boolean);
+    if(pf.length) lines.push('【プロフィール】' + pf.join(' / '));
+    if(!sel.mode) return { text: lines.join('\n'), count: 0 };
+    if(!recs.length) return { text: lines.concat('【データ】選ばれた範囲に記録がありません').join('\n'), count: 0 };
+
+    const tri = recs[0].tri;
+    lines.push(`【データ】${MODE_NAMES[sel.mode]} ／ ${RANGE_NAMES[sel.range]} ／ ${recs.length}件`);
+    lines.push(tri
+      ? '※着弾位置は「的の半径=1」の単位(1点リングは0.2刻み: 10点=0.2以内、9点=0.4以内…6点=1.0以内)。右=的の右、下=的の下。'
+      : '※着弾位置は「的の半径=1」の単位(1点リングは0.1刻み: 10点=0.1以内、9点=0.2以内…1点=1.0以内)。右=的の右、下=的の下。');
+
+    const detailed = recs.length <= 3;
+    recs.slice(0, 15).forEach(r=>{
+      const marks = normPoints(r.ends.flatMap(e=>e.marks), tri);
+      lines.push(`\n■ ${fmtDate(r.date)} ${r.distance||''} 合計${r.total}点/${r.count}本 平均${(r.total/r.count).toFixed(2)} ［${distribution(r.arrows)}］`);
+      lines.push('  着弾の偏り: ' + offsetText(aggPoints(marks)));
+      if(detailed){
+        r.ends.forEach(e=>{
+          const em = aggPoints(normPoints(e.marks, tri));
+          let l = `  ${e.label}: ${arrowsText(e.arrows)}（${sumVals(e.arrows)}点）`;
+          if(em) l += ` 偏り:${offsetText(em)}`;
+          if(e.memo) l += ` メモ:${e.memo}`;
+          lines.push(l);
+        });
+      } else {
+        const memos = r.ends.filter(e=>e.memo).map(e=>e.label+':'+e.memo);
+        if(memos.length) lines.push('  メモ: ' + memos.join(' / '));
+      }
+    });
+    if(recs.length > 15) lines.push(`\n(古い ${recs.length-15} 件は個別表示を省略し、下の集計には含めています)`);
+
+    // 全体の集計
+    const allArrows = recs.flatMap(r=>r.arrows);
+    const allPts = recs.flatMap(r=> normPoints(r.ends.flatMap(e=>e.marks), r.tri));
+    lines.push(`\n【全体の集計】${allArrows.length}本 平均${(sumVals(allArrows)/allArrows.length).toFixed(2)}点 ［${distribution(allArrows)}］`);
+    lines.push('着弾の偏り(全体): ' + offsetText(aggPoints(allPts)));
+
+    // 前半と後半(立の前半・後半)の比較 = 疲れや集中の変化
+    let fa = [], sa = [], fp = [], sp = [];
+    recs.forEach(r=>{
+      if(r.ends.length < 2) return;
+      const h = Math.ceil(r.ends.length/2);
+      r.ends.slice(0,h).forEach(e=>{ fa = fa.concat(e.arrows); fp = fp.concat(normPoints(e.marks, r.tri)); });
+      r.ends.slice(h).forEach(e=>{ sa = sa.concat(e.arrows); sp = sp.concat(normPoints(e.marks, r.tri)); });
+    });
+    if(fa.length && sa.length){
+      lines.push(`前半の立 平均${(sumVals(fa)/fa.length).toFixed(2)}点 → 後半の立 平均${(sumVals(sa)/sa.length).toFixed(2)}点`);
+      if(fp.length && sp.length) lines.push(`前半の偏り: ${offsetText(aggPoints(fp))} → 後半の偏り: ${offsetText(aggPoints(sp))}`);
+    }
+    return { text: lines.join('\n'), count: recs.length };
+  }
+
+  /* ---------- 選択データのシート ---------- */
+  let aiSel = Object.assign({ mode:'', range:'latest', recId:'', from:'', to:'' }, lsGet(SEL_KEY, {}));
+  function selLabel(sel){
+    if(!sel.mode) return ['データなし', '質問だけ（タップして選ぶ）'];
+    const n = selectRecords(sel).length;
+    let range = RANGE_NAMES[sel.range];
+    if(sel.range === 'custom') range = (sel.from || '…') + '〜' + (sel.to || '…');
+    return [MODE_NAMES[sel.mode], range + '・' + n + '件'];
+  }
+  function refreshDataChip(){
+    const [a,b] = selLabel(aiSel);
+    $('aiDataBtn').innerHTML = '📎 ' + a + '<small>' + b + '</small>';
+  }
+  function dsUpdateVisibility(){
+    const mode = $('dsMode').value, range = $('dsRange').value;
+    $('dsRange').disabled = !mode;
+    $('dsRecWrap').classList.toggle('hidden', !(mode && range === 'one'));
+    $('dsCustomWrap').classList.toggle('hidden', !(mode && range === 'custom'));
+    if(mode && range === 'one'){
+      const recs = recordsFor(mode);
+      const sel = $('dsRec');
+      const keep = sel.value || aiSel.recId;
+      sel.innerHTML = recs.length ? recs.map(r=>'<option value="'+r.id+'">'+r.label+'</option>').join('') : '<option value="">記録がありません</option>';
+      if(recs.some(r=>r.id === keep)) sel.value = keep;
+    }
+    const tmp = { mode, range, recId:$('dsRec').value, from:$('dsFrom').value, to:$('dsTo').value };
+    const recs = selectRecords(tmp);
+    $('dsPreview').textContent = !mode ? 'データを付けずに、一般的な相談をします。'
+      : (recs.length ? ('該当 ' + recs.length + '件・合計 ' + recs.reduce((s,r)=>s+r.count,0) + '本をAIに見てもらいます。') : 'この条件に合う記録がありません。');
+  }
+  function openDataSheet(){
+    $('dsMode').value = aiSel.mode; $('dsRange').value = aiSel.range;
+    $('dsFrom').value = aiSel.from; $('dsTo').value = aiSel.to;
+    $('dsRec').innerHTML = '';
+    dsUpdateVisibility();
+    openSheet('dataSheet');
+  }
+  ['dsMode','dsRange','dsRec','dsFrom','dsTo'].forEach(id=> $(id).addEventListener('change', dsUpdateVisibility));
+  $('dsCancel').addEventListener('click', ()=> closeSheet('dataSheet'));
+  $('dsOk').addEventListener('click', ()=>{
+    aiSel = { mode:$('dsMode').value, range:$('dsRange').value, recId:$('dsRec').value, from:$('dsFrom').value, to:$('dsTo').value };
+    lsSet(SEL_KEY, aiSel);
+    refreshDataChip();
+    closeSheet('dataSheet');
+  });
+
+  /* ---------- プロフィール・お手本(IndexedDB) ---------- */
+  function openProfileSheet(){
+    const p = lsGet(PROF_KEY, {}), st = aiSettings();
+    $('pfHand').value = p.hand || ''; $('pfBow').value = p.bow || ''; $('pfNote').value = p.note || '';
+    $('aiUrlInput').value = st.url || ''; $('aiPassInput').value = st.pass || '';
+    renderRefList();
+    openSheet('profileSheet');
+  }
+  function saveProfile(){
+    const ok1 = lsSet(PROF_KEY, { hand:$('pfHand').value, bow:$('pfBow').value, note:$('pfNote').value.trim() });
+    const ok2 = lsSet(AI_KEY, { url:$('aiUrlInput').value.trim().replace(/\/+$/,''), pass:$('aiPassInput').value });
+    showToast(ok1 && ok2 ? '✅ 保存しました' : '⚠ 保存できませんでした');
+    closeSheet('profileSheet');
+  }
+  function idb(){
+    return new Promise((res, rej)=>{
+      if(!window.indexedDB) return rej(new Error('この端末では保存できません'));
+      const r = indexedDB.open('archery-ref', 1);
+      r.onupgradeneeded = ()=> r.result.createObjectStore('refs', { keyPath:'id' });
+      r.onsuccess = ()=> res(r.result);
+      r.onerror = ()=> rej(r.error);
+    });
+  }
+  async function refAll(){
+    try{
+      const db = await idb();
+      return await new Promise((res, rej)=>{ const q = db.transaction('refs').objectStore('refs').getAll(); q.onsuccess = ()=> res(q.result.sort((a,b)=>b.createdAt-a.createdAt)); q.onerror = ()=> rej(q.error); });
+    }catch(e){ return []; }
+  }
+  async function refPut(item){
+    const db = await idb();
+    return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').put(item); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
+  }
+  const REF_USE_KEY = 'archery-ref-use', REF_MAX = 3;
+  async function refTrim(){   // 3つまで。古いものから自動で消す
+    const all = await refAll();
+    for(const r of all.slice(REF_MAX)) await refDel(r.id);
+  }
+  async function refSelected(){
+    const all = await refAll();
+    const id = lsGet(REF_USE_KEY, '');
+    return all.find(r=>r.id === id) || all[0] || null;
+  }
+  async function refDel(id){
+    const db = await idb();
+    return new Promise((res, rej)=>{ const t = db.transaction('refs','readwrite'); t.objectStore('refs').delete(id); t.oncomplete = res; t.onerror = ()=> rej(t.error); });
+  }
+  async function renderRefList(){
+    const list = await refAll();
+    const useId = (await refSelected() || {}).id;
+    const el = $('refList');
+    el.innerHTML = '';
+    if(!list.length){ el.innerHTML = '<div class="empty-msg">まだ登録されていません</div>'; return; }
+    list.forEach(r=>{
+      const row = document.createElement('div'); row.className = 'ref-item';
+      const t = document.createElement('span');
+      t.appendChild(document.createTextNode((r.id === useId ? '⭐ ' : '') + r.name));
+      const sm = document.createElement('small'); sm.textContent = new Date(r.createdAt).toLocaleDateString('ja-JP') + '・' + r.frames.length + '枚' + (r.id === useId ? '（比較に使用中）' : '');
+      t.appendChild(sm);
+      row.appendChild(t);
+      if(r.id !== useId){
+        const u = document.createElement('button'); u.textContent = '使う'; u.style.cssText = 'border-color:var(--primary);color:var(--primary)';
+        u.addEventListener('click', ()=>{ lsSet(REF_USE_KEY, r.id); renderRefList(); });
+        row.appendChild(u);
+      }
+      const b = document.createElement('button'); b.textContent = '削除';
+      b.addEventListener('click', async ()=>{
+        if(!(await showConfirm('このお手本を削除しますか？'))) return;
+        await refDel(r.id); renderRefList(); refreshCompareToggle();
+      });
+      row.appendChild(b); el.appendChild(row);
+    });
+  }
+
+  /* ---------- 動画 → フレーム ---------- */
+  function waitEvent(el, ev, ms){
+    return new Promise((res, rej)=>{
+      const t = setTimeout(()=>{ el.removeEventListener(ev, ok); rej(new Error('動画を読み込めませんでした（形式が非対応かもしれません）')); }, ms || 15000);
+      function ok(){ clearTimeout(t); res(); }
+      el.addEventListener(ev, ok, { once:true });
+    });
+  }
+  async function extractFrames(file, n){
+    const url = URL.createObjectURL(file);
+    try{
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      await waitEvent(v, 'loadedmetadata');
+      const dur = v.duration;
+      if(!isFinite(dur) || dur <= 0) throw new Error('動画の長さを取得できませんでした');
+      const sc = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+      const g = c.getContext('2d');
+      const frames = [];
+      for(let i=0;i<n;i++){
+        const seeked = waitEvent(v, 'seeked');
+        v.currentTime = Math.min(dur - 0.05, dur * (i + 0.5) / n);
+        await seeked;
+        g.drawImage(v, 0, 0, c.width, c.height);
+        frames.push(c.toDataURL('image/jpeg', 0.7));
+      }
+      return { frames, duration: dur };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  /* ---------- 添付(＋ボタン) ---------- */
+  let attachments = [];   // { id, kind:'video'|'image', name, frames:[dataURL] }
+  let pendingPick = null;
+  function openAttachSheet(){ openSheet('attachSheet'); }
+  function pickAttach(type, purpose){
+    pendingPick = { type, purpose };
+    const f = $('attachFile');
+    f.accept = type === 'video' ? 'video/*' : 'image/*';
+    f.value = '';
+    closeSheet('attachSheet');
+    f.click();
+  }
+  $('attachFile').addEventListener('change', async ()=>{
+    const file = $('attachFile').files && $('attachFile').files[0];
+    if(!file || !pendingPick) return;
+    const { type, purpose } = pendingPick; pendingPick = null;
+    try{
+      showToast(type === 'video' ? '🎬 動画を読み込み中…' : '🖼 写真を読み込み中…');
+      let frames, dur = 0;
+      if(type === 'video'){
+        const r = await extractFrames(file, 8); frames = r.frames; dur = r.duration;
+        if(dur > 40) showToast('動画が長いので、全体から等間隔に8枚だけ使います。1射分に切ると精度が上がります');
+      } else {
+        frames = [ (await loadImageToCanvas(file, 960)).toDataURL('image/jpeg', 0.75) ];
+      }
+      const name = (file.name || (type === 'video' ? '動画' : '写真')).replace(/\.[^.]+$/, '').slice(0, 30);
+      if(purpose === 'ref'){
+        const rid = 'ref' + Date.now();
+        await refPut({ id:rid, name, createdAt:Date.now(), frames });
+        await refTrim();
+        lsSet(REF_USE_KEY, rid);
+        showToast('⭐ お手本フォームを登録しました（3つまで。古いものから自動で消えます）');
+        refreshCompareToggle();
+      } else {
+        attachments.push({ id:'a' + Date.now(), kind:type, name, frames });
+        renderAttachments();
+      }
+    }catch(e){ showToast('⚠ ' + (e.message || '読み込みに失敗しました')); }
+  });
+  function renderAttachments(){
+    const row = $('attachRow');
+    row.innerHTML = '';
+    attachments.forEach(a=>{
+      const chip = document.createElement('div'); chip.className = 'attach-chip';
+      const im = document.createElement('img'); im.src = a.frames[0]; im.alt = '';
+      const tx = document.createElement('div');
+      tx.innerHTML = '<b></b><span></span>';
+      tx.firstChild.textContent = (a.kind === 'video' ? '🎬 ' : '🖼 ') + a.name;
+      tx.lastChild.textContent = a.frames.length + '枚';
+      const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label','添付を外す');
+      x.addEventListener('click', ()=>{ attachments = attachments.filter(z=>z.id !== a.id); renderAttachments(); });
+      chip.appendChild(im); chip.appendChild(tx); chip.appendChild(x);
+      row.appendChild(chip);
+    });
+    refreshCompareToggle();
+  }
+  async function refreshCompareToggle(){
+    const refs = await refAll();
+    $('cmpToggle').classList.toggle('hidden', !(refs.length && attachments.some(a=>a.kind === 'video')));
+  }
+
+  /* ---------- チャット本体 ---------- */
+  let chat = lsGet(CHAT_KEY, []);   // [{role, text}] ※画像は保存しない
+  let chatBusy = false;
+  const chatLog = $('chatLog'), chatInput = $('chatInput'), chatSendBtn = $('chatSend');
+  const SUGGESTIONS = ['このデータの傾向を教えて', '左右・上下の偏りの原因と直し方は？', '前半と後半で崩れていない？', '次の練習メニューを提案して'];
+
+  function escapeHtml(t){ return t.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function addBubble(role, text, opts){
+    opts = opts || {};
+    const b = document.createElement('div');
+    b.className = 'bubble ' + (role === 'user' ? 'me' : 'ai') + (opts.err ? ' err' : '');
+    if(opts.thumbs && opts.thumbs.length){
+      const th = document.createElement('div'); th.className = 'thumbs';
+      opts.thumbs.slice(0,4).forEach(src=>{ const i = document.createElement('img'); i.src = src; i.alt=''; th.appendChild(i); });
+      if(opts.thumbs.length > 4){ const s = document.createElement('span'); s.textContent = '他' + (opts.thumbs.length-4) + '枚'; th.appendChild(s); }
+      b.appendChild(th);
+    }
+    if(opts.html) b.insertAdjacentHTML('beforeend', opts.html);
+    else if(role === 'assistant' && !opts.err){
+      b.insertAdjacentHTML('beforeend', escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'));
+    } else b.appendChild(document.createTextNode(text));
+    chatLog.appendChild(b);
+    return b;
+  }
+  function scrollChatBottom(){ window.scrollTo({ top: document.body.scrollHeight, behavior:'smooth' }); }
+  function renderChat(){
+    chatLog.innerHTML = '';
+    const hello = addBubble('assistant', 'こんにちは！アーチェリーのAIコーチです。\n\n📎 で記録（モード・期間・特定の1回）を選び、＋ から射形の動画も見せられます。着弾の左右・上下の偏りや、前半と後半の変化から、射形のヒントを一緒に考えます。');
+    if(!chat.length){
+      const sg = document.createElement('div'); sg.className = 'suggest';
+      SUGGESTIONS.forEach(t=>{ const bt = document.createElement('button'); bt.textContent = t; bt.addEventListener('click', ()=>{ chatInput.value = t; chatSendMsg(); }); sg.appendChild(bt); });
+      hello.appendChild(sg);
+    }
+    chat.forEach(m=> addBubble(m.role, m.text));
+  }
+  function chatReset(){
+    if(!chat.length && !attachments.length){ showToast('リセットする会話はありません'); return; }
+    showConfirm('会話をリセットしますか？\n（記録データは消えません）', 'リセット').then(ok=>{
+      if(!ok) return;
+      chat = []; attachments = []; lsSet(CHAT_KEY, chat); renderAttachments(); renderChat();
+    });
+  }
+  chatInput.addEventListener('input', ()=>{
+    chatInput.style.height = '48px';
+    chatInput.style.height = Math.min(132, chatInput.scrollHeight) + 'px';
+  });
+  chatInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); chatSendMsg(); } });
+  chatSendBtn.addEventListener('click', chatSendMsg);
+
+  async function chatSendMsg(){
+    if(chatBusy) return;
+    const text = chatInput.value.trim();
+    if(!text && !attachments.length) return;
+    const st = aiSettings();
+    if(!st.url){ showToast('先に「⚙️」でAIサーバーのURLを入力してください'); openProfileSheet(); return; }
+
+    chatBusy = true; chatSendBtn.disabled = true;
+    const sent = attachments; attachments = [];
+    const images = [];
+    sent.forEach(a=> a.frames.forEach((d, i)=>{
+      images.push({ label: a.kind === 'video' ? `今の自分の射形の動画「${a.name}」 フレーム${i+1}/${a.frames.length}（時間順）` : `添付写真「${a.name}」`, data: d.split(',')[1] });
+    }));
+    let refUsed = false;
+    if(sent.some(a=>a.kind === 'video') && $('cmpRef').checked){
+      const ref = await refSelected();
+      if(ref){
+        refUsed = true;
+        ref.frames.forEach((d,i)=> images.push({ label:`お手本フォーム「${ref.name}」 フレーム${i+1}/${ref.frames.length}（時間順）`, data:d.split(',')[1] }));
+      }
+    }
+    const note = sent.length ? `【添付: ${sent.map(a=>a.name).join('、')}${refUsed ? '（お手本と比較）' : ''}】` : '';
+    const shown = (text || '（添付を見てください）');
+    chatInput.value = ''; chatInput.style.height = '48px';
+    renderAttachments();
+    if(!chat.length) renderChat();           // 提案ボタンを消す
+    const userBubble = addBubble('user', shown, { thumbs: sent.flatMap(a=>a.frames.slice(0,2)) });
+    chat.push({ role:'user', text: note ? (note + '\n' + shown) : shown });
+    const typing = addBubble('assistant', '', { html:'<span class="typing"><i></i><i></i><i></i></span>' });
+    scrollChatBottom();
+
+    try{
+      const ctx = buildDataContext(aiSel).text;
+      const msgs = chat.slice(-12).map((m, i, arr)=> (i === arr.length-1 && images.length) ? { role:m.role, text:m.text, images } : { role:m.role, text:m.text });
+      const r = await aiPost('/chat', { context: ctx, messages: msgs }, 120000);
+      typing.remove();
+      const reply = r.reply || '(返答を取得できませんでした)';
+      chat.push({ role:'assistant', text:reply });
+      addBubble('assistant', reply);
+    }catch(e){
+      typing.remove(); userBubble.remove();
+      chat.pop();                                   // 失敗した質問は履歴から外す
+      if(e.message !== 'NOCONFIG') addBubble('assistant', e.code === 'busy'
+        ? '⏳ いまはAIを使えません（無料の利用上限に達しました）。\n時間をおいてから、もう一度送ってみてください。記録の入力や集計は今までどおり使えます。'
+        : '⚠ ' + e.message + '\n（もう一度送ると再試行できます）', { err:true });
+      chatInput.value = text;                       // 文章は戻す
+      attachments = sent; renderAttachments();      // 添付も戻す
+    }
+    chat = chat.slice(-40); lsSet(CHAT_KEY, chat);
+    chatBusy = false; chatSendBtn.disabled = false;
+    scrollChatBottom();
+  }
+  renderChat();
+  refreshDataChip();
+
   /* ---------- Service Worker登録(PWAのオフライン対応) ---------- */
   if('serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
@@ -3056,7 +4052,11 @@
   }
 
   /* ---------- 初期化 ---------- */
-  setMode('6');
+  // 得点ボタンに色分け用の値を付ける
+  document.querySelectorAll('.score-btn').forEach(b=>{ b.dataset.v = b.textContent === 'M' ? '0' : b.textContent; });
+  let lastMode = '6';
+  try{ const m = localStorage.getItem(MODE_KEY); if(m && MODE_CAPTIONS[m]) lastMode = m; }catch(e){}
+  setMode(lastMode);
   loadData6();
   loadData36();
   loadData72();

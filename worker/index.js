@@ -1,0 +1,263 @@
+// Cloudflare Worker: アーチェリーアプリ用のAI中継サーバー
+// APIキーはここ(サーバー側)にだけ置き、アプリ側には置きません。
+// 使うAIは環境変数 PROVIDERS に「試す順番」で書きます(例: "gemini,glm,openrouter")。
+// 上限(429など)に達したAIは一定時間とばして、次のAIを自動で試します。全部だめなら「今は使えません」を返します。
+//   gemini      無料枠あり・画像OK       Secret: GEMINI_API_KEY      (GEMINI_MODEL  既定 gemini-2.5-flash)
+//   glm         無料モデルあり・画像は1枚まで Secret: GLM_API_KEY      (GLM_MODEL 既定 glm-4.5-flash / GLM_VISION_MODEL 既定 glm-4v-flash)
+//   openrouter  無料モデルあり           Secret: OPENROUTER_API_KEY  (OPENROUTER_MODEL 既定 google/gemma-3-27b-it:free)
+//   deepseek    有料・文章のみ           Secret: DEEPSEEK_API_KEY    (DEEPSEEK_MODEL 既定 deepseek-chat)
+//   anthropic   有料・画像OK             Secret: ANTHROPIC_API_KEY   (ANTHROPIC_MODEL 既定 claude-sonnet-5-5)
+// 用途別の順番: DETECT_PROVIDERS(写真読み取り) / CHAT_PROVIDERS(アドバイス)。未設定なら PROVIDERS を使います。
+// 共通 Secret: APP_PASS ／ 任意 Vars: ALLOWED_ORIGIN
+//
+// エンドポイント
+//   POST /detect  写真から矢の位置を読み取る
+//   POST /chat    記録・動画フレームを見ながらコーチとして会話する
+
+const MAX_IMAGE_B64 = 4_000_000;     // /detect 1枚あたり(約3MB)
+const MAX_FRAME_B64 = 900_000;       // /chat 1フレームあたり
+const MAX_FRAMES = 24;               // /chat 1リクエストの画像枚数
+const MAX_CONTEXT = 24_000;
+const MAX_MESSAGES = 24;
+const MAX_MSG_TEXT = 4_000;
+
+class HttpError extends Error { constructor(m, s, extra) { super(m); this.status = s; Object.assign(this, extra || {}); } }
+
+export default {
+  async fetch(req, env) {
+    const cors = {
+      'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
+      'Access-Control-Allow-Headers': 'Content-Type, X-App-Pass',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Vary': 'Origin',
+    };
+    const json = (o, s = 200) => new Response(JSON.stringify(o), {
+      status: s, headers: { ...cors, 'Content-Type': 'application/json' },
+    });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (req.method !== 'POST') return json({ error: 'POSTのみ対応しています' }, 405);
+    const pass = String(env.APP_PASS || '').trim();
+    if (!pass || String(req.headers.get('X-App-Pass') || '').trim() !== pass) {
+      return json({ error: 'パスフレーズが違います' }, 401);
+    }
+    if (!chain(env, 'detect').length && !chain(env, 'chat').length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
+
+    let body;
+    try { body = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
+    const path = new URL(req.url).pathname;
+
+    try {
+      if (path === '/detect') return json(await detect(body, env));
+      if (path === '/chat') return json(await chat(body, env));
+      return json({ error: '不明なパスです' }, 404);
+    } catch (e) {
+      return json({ error: e.message || 'サーバーエラー', code: e.code || undefined }, e.status || 500);
+    }
+  },
+};
+
+const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
+// 試す順番(キーが登録されているものだけ)
+// task: 'detect'(写真から矢の位置) / 'chat'(アドバイス)。用途ごとに順番を変えられる
+const chain = (env, task) => ((task === 'detect' && env.DETECT_PROVIDERS) || (task === 'chat' && env.CHAT_PROVIDERS) || env.PROVIDERS || env.PROVIDER || 'anthropic').split(',').map(x => x.trim().toLowerCase())
+  
+  .filter(p => keysOf(env, p).length);
+// キーはカンマ(または空白)区切りで複数登録できる。例: sk-or-aaa,sk-or-bbb
+const keysOf = (env, p) => String(env[KEYS[p]] || '').split(/[\s,]+/).filter(Boolean);
+let rr = 0;   // 複数キーを順番に使って負荷を分ける
+const canSeeImages = env => chain(env, 'detect').some(p => p !== 'deepseek');
+
+const cooldown = new Map();          // 上限に達したAIを少しの間とばす(同じWorkerが生きている間だけ有効)
+const COOLDOWN_MS = 10 * 60 * 1000;
+const countImages = msgs => msgs.reduce((n, m) => n + m.parts.filter(x => x.type === 'image').length, 0);
+
+// messages: [{ role:'user'|'assistant', parts:[{type:'text',text}|{type:'image',data(base64 jpeg)}] }]
+async function llm(env, system, messages, maxTokens, opts = {}) {
+  const nImg = countImages(messages);
+  let quotaHit = false, lastErr = null, skippedForImages = false;
+  for (const p of chain(env, opts.task)) {
+    if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
+    if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
+    const keys = keysOf(env, p);
+    const start = rr++ % keys.length;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[(start + i) % keys.length];
+      const cdKey = p + ':' + key.slice(-8);
+      if ((cooldown.get(cdKey) || 0) > Date.now()) { quotaHit = true; continue; }
+      const e2 = { ...env, [KEYS[p]]: key };
+      try {
+        return await callProvider(p, e2, nImg, system, messages, maxTokens, opts);
+      } catch (e) {
+        if (e.quota) { cooldown.set(cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; }
+        lastErr = e;                                   // 次のキー/AIを試す
+      }
+    }
+  }
+  if (quotaHit) throw new HttpError('いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。', 503, { code: 'busy' });
+  if (!lastErr && skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
+  throw lastErr || new HttpError('使えるAIがありません', 500);
+}
+
+function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
+  if (p === 'gemini') return gemini(env, system, messages, maxTokens, opts);
+  if (p === 'anthropic') return anthropic(env, system, messages, maxTokens);
+  if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
+    nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
+  if (p === 'openrouter') return openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
+    env.OPENROUTER_MODEL || 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+  return openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
+    env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
+}
+
+function failure(name, res) {
+  const quota = res.status === 429 || res.status === 402;
+  return new HttpError('AIの呼び出しに失敗しました (' + name + ' ' + res.status + ')', quota ? 429 : 502, { quota });
+}
+
+async function anthropic(env, system, messages, maxTokens) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, system,
+      messages: messages.map(m => ({
+        role: m.role,
+        content: m.parts.map(x => x.type === 'image'
+          ? { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: x.data } }
+          : { type: 'text', text: x.text }),
+      })),
+    }),
+  });
+  if (!res.ok) throw failure('anthropic', res);
+  const data = await res.json();
+  return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+}
+
+async function gemini(env, system, messages, maxTokens, opts) {
+  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: messages.map(m => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: m.parts.map(x => x.type === 'image' ? { inlineData: { mimeType: 'image/jpeg', data: x.data } } : { text: x.text }),
+    })),
+    generationConfig: {
+      maxOutputTokens: maxTokens + 1024,
+      ...(/flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+    },
+  };
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'POST',
+    headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw failure('gemini', res);
+  const data = await res.json();
+  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+  const text = parts.map(x => x.text || '').join('\n');
+  if (!text) throw new HttpError('AIから返事がありませんでした', 502);
+  return text;
+}
+
+// OpenAI互換(GLM / OpenRouter / DeepSeek)。imgMode: 'raw'=base64のみ, 'dataurl'=data:URL
+async function openaiCompat(name, url, key, model, system, messages, maxTokens, imgMode) {
+  const msgs = [{ role: 'system', content: system }].concat(messages.map(m => {
+    const hasImg = m.parts.some(x => x.type === 'image');
+    if (!hasImg || m.role !== 'user') return { role: m.role, content: m.parts.filter(x => x.type === 'text').map(x => x.text).join('\n') };
+    return { role: 'user', content: m.parts.map(x => x.type === 'image'
+      ? { type: 'image_url', image_url: { url: imgMode === 'raw' ? x.data : 'data:image/jpeg;base64,' + x.data } }
+      : { type: 'text', text: x.text }) };
+  }));
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
+    body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
+  });
+  if (!res.ok) throw failure(name, res);
+  const data = await res.json();
+  const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  if (!text) throw new HttpError('AIから返事がありませんでした', 502);
+  return text;
+}
+
+/* ---------- 写真 → 矢の位置 ---------- */
+async function detect(b, env) {
+  if (!canSeeImages(env)) throw new HttpError('設定されているAIは画像を読めません。PROVIDERSにgeminiなど画像対応のAIを入れてください', 400);
+  const { image, width, height, kind } = b;
+  if (typeof image !== 'string' || image.length > MAX_IMAGE_B64) throw new HttpError('画像が大きすぎます', 413);
+  const faces = Array.isArray(b.faces) ? b.faces.slice(0, 3) : [];
+  const r = Number(b.r);
+  if (![width, height, r].every(Number.isFinite) || r <= 0 || faces.length === 0 ||
+      !faces.every(f => Number.isFinite(f.x) && Number.isFinite(f.y))) {
+    throw new HttpError('的の位置情報が不正です', 400);
+  }
+
+  const system = 'あなたはアーチェリーの的を撮影した写真から、的に刺さっている矢の位置を読み取る補助ツールです。出力はJSONのみで、説明文は書かないでください。';
+  const where = kind === 'tri'
+    ? `写っているのは縦に3つ並んだ的面(3スポット)で、上から順に中心は ${faces.map(f => `(${Math.round(f.x)}, ${Math.round(f.y)})`).join(' → ')}、各的面の外周の半径は約${Math.round(r)}pxです。`
+    : `的の中心は(${Math.round(faces[0].x)}, ${Math.round(faces[0].y)})、的面の一番外側の縁までの半径は約${Math.round(r)}pxです。`;
+  const prompt =
+    `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
+    '的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
+    '白い枠の外・地面・的の外にある矢は数えない。穴だけで矢がないものは数えない。\n' +
+    (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
+    '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
+    '形式: {"arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ {"arrows":[],"uncertain":false})';
+  const text = await llm(env, system, [{
+    role: 'user',
+    parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
+  }], 800, { json: true, task: 'detect' });
+
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  let parsed;
+  try { parsed = JSON.parse(text.slice(s, e + 1)); } catch { throw new HttpError('AIの結果を読み取れませんでした。もう一度試してください', 502); }
+  const arrows = (parsed.arrows || [])
+    .map(a => ({ x: Number(a.x), y: Number(a.y) }))
+    .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.y >= 0 && a.x <= width && a.y <= height)
+    .slice(0, 12);
+  return { arrows, uncertain: parsed.uncertain === true };
+}
+
+/* ---------- コーチとの会話 ---------- */
+const COACH = `あなたは経験豊富なアーチェリーのコーチです。選手とチャットで会話しながら、日本語でやさしく具体的にアドバイスします。
+
+# 使える情報
+- <data> ... </data> に、選手が選んだ練習記録(点数・着弾位置の偏り・ばらつき・メモ)と、プロフィール(利き手・弓の種類など)が入っています。
+- 着弾位置は「的を正面から見た向き」で、右=的の右、下=的の下です。数値は的の半径を1とした値です。
+- 画像は、選手の射形の動画から等間隔に切り出した静止画(時間順)や、お手本フォームの静止画です。
+
+# 回答の方針
+- 記録の数値に基づいて話す。左右・上下の偏りがあれば、考えられる原因を「可能性」として2〜3個挙げ、確かめ方と直し方を具体的に示す(利き手・弓の種類を踏まえる)。
+- 前半と後半の差、立ごとのばらつき、メモの内容も手がかりにする。
+- 動画のフレームがあれば、見える範囲(スタンス、姿勢、アンカー、肘や肩の位置、リリース後の姿勢など)を具体的に述べる。お手本があれば違いを比べる。静止画からは動きの速さやタイミングは判断できないと正直に伝え、必要なら撮影角度(真横・真後ろ)や撮り方を提案する。
+- 記録や映像から分からないことは断定せず、必要なら質問する。データが少ないときはその旨を伝える。
+- 怪我や痛みの診断・医療的な助言はしない。痛みがあれば練習を中止して専門家に相談するよう伝える。
+- 長くなりすぎない(目安400〜700字)。要点は箇条書きにし、最後に次の練習で試すことを1〜3個示す。`;
+
+async function chat(b, env) {
+  const context = String(b.context || '').slice(0, MAX_CONTEXT);
+  let msgs = Array.isArray(b.messages) ? b.messages.slice(-MAX_MESSAGES) : [];
+  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  if (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new HttpError('メッセージがありません', 400);
+
+  let frames = 0;
+  const out = msgs.map(m => {
+    const role = m.role === 'assistant' ? 'assistant' : 'user';
+    const parts = [];
+    if (role === 'user' && Array.isArray(m.images)) {
+      for (const im of m.images) {
+        if (++frames > MAX_FRAMES) throw new HttpError('画像が多すぎます', 413);
+        if (typeof im.data !== 'string' || im.data.length > MAX_FRAME_B64) throw new HttpError('画像が大きすぎます', 413);
+        parts.push({ type: 'text', text: String(im.label || '画像').slice(0, 100) });
+        parts.push({ type: 'image', data: im.data });
+      }
+    }
+    parts.push({ type: 'text', text: String(m.text || '(添付のみ)').slice(0, MAX_MSG_TEXT) });
+    return { role, parts };
+  });
+
+  const system = COACH + (context ? `\n\n<data>\n${context}\n</data>` : '\n\n(選手はデータを選んでいません。一般的な質問として答えてください)');
+  const reply = await llm(env, system, out, 1500, { task: 'chat' });
+  return { reply: reply.trim() };
+}
