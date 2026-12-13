@@ -199,11 +199,12 @@ async function detect(b, env) {
     : `的の中心は(${Math.round(faces[0].x)}, ${Math.round(faces[0].y)})、的面の一番外側の縁までの半径は約${Math.round(r)}pxです。`;
   const prompt =
     `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
-    '的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
+    'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
+    '的が写っている場合は、的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
     '白い枠の外・地面・的の外にある矢は数えない。穴だけで矢がないものは数えない。\n' +
     (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
     '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
-    '形式: {"arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ {"arrows":[],"uncertain":false})';
+    '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
@@ -212,6 +213,7 @@ async function detect(b, env) {
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   let parsed;
   try { parsed = JSON.parse(text.slice(s, e + 1)); } catch { throw new HttpError('AIの結果を読み取れませんでした。もう一度試してください', 502); }
+  if (parsed.is_target === false) throw new HttpError('的が写っていないようです。的全体が写る写真を撮り直してください。', 422, { code: 'not_target' });
   const arrows = (parsed.arrows || [])
     .map(a => ({ x: Number(a.x), y: Number(a.y) }))
     .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.y >= 0 && a.x <= width && a.y <= height)
