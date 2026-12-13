@@ -3308,7 +3308,7 @@
       });
       let data = null;
       try{ data = await res.json(); }catch(e){}
-      if(!res.ok) throw new Error((data && data.error) || ('通信エラー (' + res.status + ')'));
+      if(!res.ok){ const err = new Error((data && data.error) || ('通信エラー (' + res.status + ')')); err.code = data && data.code; throw err; }
       return data;
     }catch(e){
       if(e.name === 'AbortError') throw new Error('時間がかかりすぎました。もう一度試してください');
@@ -3543,7 +3543,13 @@
         photo.pts = (r.arrows || []).map(a=>({ x: cr.x0 + a.x / cr.f, y: cr.y0 + a.y / cr.f }));
         photo.uncertain = !!r.uncertain;
         photo.step = 'review';
-      }catch(e){ aiErrorToast(e); }
+      }catch(e){
+        if(e.code === 'busy'){
+          // AIが使えないときは、手動で矢の位置をタップして続けられる
+          photo.pts = []; photo.uncertain = false; photo.step = 'review';
+          showToast('⏳ いまはAIが使えません（無料枠の上限）。矢の位置を写真から手動でタップしてください');
+        } else aiErrorToast(e);
+      }
       photo.busy = false; photoRender();
     } else if(photo.step === 'review'){
       const t = PHOTO_TARGETS[photo.mode];
@@ -4025,7 +4031,9 @@
     }catch(e){
       typing.remove(); userBubble.remove();
       chat.pop();                                   // 失敗した質問は履歴から外す
-      if(e.message !== 'NOCONFIG') addBubble('assistant', '⚠ ' + e.message + '\n（もう一度送ると再試行できます）', { err:true });
+      if(e.message !== 'NOCONFIG') addBubble('assistant', e.code === 'busy'
+        ? '⏳ いまはAIを使えません（無料の利用上限に達しました）。\n時間をおいてから、もう一度送ってみてください。記録の入力や集計は今までどおり使えます。'
+        : '⚠ ' + e.message + '\n（もう一度送ると再試行できます）', { err:true });
       chatInput.value = text;                       // 文章は戻す
       attachments = sent; renderAttachments();      // 添付も戻す
     }

@@ -1,10 +1,13 @@
 // Cloudflare Worker: アーチェリーアプリ用のAI中継サーバー
 // APIキーはここ(サーバー側)にだけ置き、アプリ側には置きません。
-// 使うAIは環境変数 PROVIDER で切り替えます。
-//   PROVIDER=gemini     (無料枠あり・画像OK)  Secret: GEMINI_API_KEY    既定モデル gemini-2.5-flash
-//   PROVIDER=deepseek   (有料・安価・文章のみ) Secret: DEEPSEEK_API_KEY  既定モデル deepseek-chat
-//   PROVIDER=anthropic  (有料・画像OK)        Secret: ANTHROPIC_API_KEY 既定モデル claude-sonnet-5-5
-// 共通 Secret: APP_PASS ／ 任意 Vars: ALLOWED_ORIGIN, MODEL
+// 使うAIは環境変数 PROVIDERS に「試す順番」で書きます(例: "gemini,glm,openrouter")。
+// 上限(429など)に達したAIは一定時間とばして、次のAIを自動で試します。全部だめなら「今は使えません」を返します。
+//   gemini      無料枠あり・画像OK       Secret: GEMINI_API_KEY      (GEMINI_MODEL  既定 gemini-2.5-flash)
+//   glm         無料モデルあり・画像は1枚まで Secret: GLM_API_KEY      (GLM_MODEL 既定 glm-4.5-flash / GLM_VISION_MODEL 既定 glm-4v-flash)
+//   openrouter  無料モデルあり           Secret: OPENROUTER_API_KEY  (OPENROUTER_MODEL 既定 google/gemma-3-27b-it:free)
+//   deepseek    有料・文章のみ           Secret: DEEPSEEK_API_KEY    (DEEPSEEK_MODEL 既定 deepseek-chat)
+//   anthropic   有料・画像OK             Secret: ANTHROPIC_API_KEY   (ANTHROPIC_MODEL 既定 claude-sonnet-5-5)
+// 共通 Secret: APP_PASS ／ 任意 Vars: ALLOWED_ORIGIN
 //
 // エンドポイント
 //   POST /detect  写真から矢の位置を読み取る
@@ -17,7 +20,7 @@ const MAX_CONTEXT = 24_000;
 const MAX_MESSAGES = 24;
 const MAX_MSG_TEXT = 4_000;
 
-class HttpError extends Error { constructor(m, s) { super(m); this.status = s; } }
+class HttpError extends Error { constructor(m, s, extra) { super(m); this.status = s; Object.assign(this, extra || {}); } }
 
 export default {
   async fetch(req, env) {
@@ -35,7 +38,7 @@ export default {
     if (!env.APP_PASS || req.headers.get('X-App-Pass') !== env.APP_PASS) {
       return json({ error: 'パスフレーズが違います' }, 401);
     }
-    if (!providerKey(env)) return json({ error: 'サーバーにAPIキーが設定されていません (' + provider(env) + ')' }, 500);
+    if (!chain(env).length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
 
     let body;
     try { body = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
@@ -46,24 +49,51 @@ export default {
       if (path === '/chat') return json(await chat(body, env));
       return json({ error: '不明なパスです' }, 404);
     } catch (e) {
-      return json({ error: e.message || 'サーバーエラー' }, e.status || 500);
+      return json({ error: e.message || 'サーバーエラー', code: e.code || undefined }, e.status || 500);
     }
   },
 };
 
-const provider = env => (env.PROVIDER || 'anthropic').toLowerCase();
-function providerKey(env) {
-  const p = provider(env);
-  return p === 'gemini' ? env.GEMINI_API_KEY : p === 'deepseek' ? env.DEEPSEEK_API_KEY : env.ANTHROPIC_API_KEY;
-}
-const canSeeImages = env => provider(env) !== 'deepseek';
+const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
+// 試す順番(キーが登録されているものだけ)
+const chain = env => (env.PROVIDERS || env.PROVIDER || 'anthropic').split(',').map(x => x.trim().toLowerCase())
+  .filter(p => KEYS[p] && env[KEYS[p]]);
+const canSeeImages = env => chain(env).some(p => p !== 'deepseek');
+
+const cooldown = new Map();          // 上限に達したAIを少しの間とばす(同じWorkerが生きている間だけ有効)
+const COOLDOWN_MS = 10 * 60 * 1000;
+const countImages = msgs => msgs.reduce((n, m) => n + m.parts.filter(x => x.type === 'image').length, 0);
 
 // messages: [{ role:'user'|'assistant', parts:[{type:'text',text}|{type:'image',data(base64 jpeg)}] }]
 async function llm(env, system, messages, maxTokens, opts = {}) {
-  const p = provider(env);
-  if (p === 'gemini') return gemini(env, system, messages, maxTokens, opts);
-  if (p === 'deepseek') return deepseek(env, system, messages, maxTokens);
-  return anthropic(env, system, messages, maxTokens);
+  const nImg = countImages(messages);
+  let quotaHit = false, lastErr = null, skippedForImages = false;
+  for (const p of chain(env)) {
+    if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
+    if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
+    if ((cooldown.get(p) || 0) > Date.now()) { quotaHit = true; continue; }
+    try {
+      if (p === 'gemini') return await gemini(env, system, messages, maxTokens, opts);
+      if (p === 'anthropic') return await anthropic(env, system, messages, maxTokens);
+      if (p === 'glm') return await openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
+        nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
+      if (p === 'openrouter') return await openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
+        env.OPENROUTER_MODEL || 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+      if (p === 'deepseek') return await openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
+        env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
+    } catch (e) {
+      if (e.quota) { cooldown.set(p, Date.now() + COOLDOWN_MS); quotaHit = true; }
+      lastErr = e;                                     // 次のAIを試す
+    }
+  }
+  if (quotaHit) throw new HttpError('いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。', 503, { code: 'busy' });
+  if (!lastErr && skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
+  throw lastErr || new HttpError('使えるAIがありません', 500);
+}
+
+function failure(name, res) {
+  const quota = res.status === 429 || res.status === 402;
+  return new HttpError('AIの呼び出しに失敗しました (' + name + ' ' + res.status + ')', quota ? 429 : 502, { quota });
 }
 
 async function anthropic(env, system, messages, maxTokens) {
@@ -71,7 +101,7 @@ async function anthropic(env, system, messages, maxTokens) {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: env.MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, system,
+      model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, system,
       messages: messages.map(m => ({
         role: m.role,
         content: m.parts.map(x => x.type === 'image'
@@ -80,13 +110,13 @@ async function anthropic(env, system, messages, maxTokens) {
       })),
     }),
   });
-  if (!res.ok) throw new HttpError('AIの呼び出しに失敗しました (anthropic ' + res.status + ')', 502);
+  if (!res.ok) throw failure('anthropic', res);
   const data = await res.json();
   return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
 }
 
 async function gemini(env, system, messages, maxTokens, opts) {
-  const model = env.MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
@@ -104,35 +134,38 @@ async function gemini(env, system, messages, maxTokens, opts) {
     headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (res.status === 429) throw new HttpError('無料枠の上限に達しました。しばらくしてからもう一度試してください', 429);
-  if (!res.ok) throw new HttpError('AIの呼び出しに失敗しました (gemini ' + res.status + ')', 502);
+  if (!res.ok) throw failure('gemini', res);
   const data = await res.json();
   const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
   const text = parts.map(x => x.text || '').join('\n');
-  if (!text) throw new HttpError('AIから返事がありませんでした。もう一度試してください', 502);
+  if (!text) throw new HttpError('AIから返事がありませんでした', 502);
   return text;
 }
 
-async function deepseek(env, system, messages, maxTokens) {
-  // 画像は読めないので文章だけ送る
+// OpenAI互換(GLM / OpenRouter / DeepSeek)。imgMode: 'raw'=base64のみ, 'dataurl'=data:URL
+async function openaiCompat(name, url, key, model, system, messages, maxTokens, imgMode) {
   const msgs = [{ role: 'system', content: system }].concat(messages.map(m => {
-    const imgs = m.parts.filter(x => x.type === 'image').length;
-    const text = m.parts.filter(x => x.type === 'text').map(x => x.text).join('\n');
-    return { role: m.role, content: text + (imgs ? `\n(このAIは画像を読めないため、添付画像${imgs}枚は見られていません。そのことを選手に伝えてください)` : '') };
+    const hasImg = m.parts.some(x => x.type === 'image');
+    if (!hasImg || m.role !== 'user') return { role: m.role, content: m.parts.filter(x => x.type === 'text').map(x => x.text).join('\n') };
+    return { role: 'user', content: m.parts.map(x => x.type === 'image'
+      ? { type: 'image_url', image_url: { url: imgMode === 'raw' ? x.data : 'data:image/jpeg;base64,' + x.data } }
+      : { type: 'text', text: x.text }) };
   }));
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
+  const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + env.DEEPSEEK_API_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: env.MODEL || 'deepseek-chat', max_tokens: maxTokens, messages: msgs }),
+    headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
+    body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
   });
-  if (!res.ok) throw new HttpError('AIの呼び出しに失敗しました (deepseek ' + res.status + ')', 502);
+  if (!res.ok) throw failure(name, res);
   const data = await res.json();
-  return (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  if (!text) throw new HttpError('AIから返事がありませんでした', 502);
+  return text;
 }
 
 /* ---------- 写真 → 矢の位置 ---------- */
 async function detect(b, env) {
-  if (!canSeeImages(env)) throw new HttpError('選んだAI(' + provider(env) + ')は画像を読めません。写真の読み取りにはgeminiかanthropicを使ってください', 400);
+  if (!canSeeImages(env)) throw new HttpError('設定されているAIは画像を読めません。PROVIDERSにgeminiなど画像対応のAIを入れてください', 400);
   const { image, width, height, kind } = b;
   if (typeof image !== 'string' || image.length > MAX_IMAGE_B64) throw new HttpError('画像が大きすぎます', 413);
   const faces = Array.isArray(b.faces) ? b.faces.slice(0, 3) : [];
