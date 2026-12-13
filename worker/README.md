@@ -26,7 +26,9 @@ APIキーをアプリに入れないため、このサーバーが代わりにAn
 - アドバイスのチャット(`CHAT_PROVIDERS`): 既定は `gemini → openrouter → glm`(動画フレームなど複数画像を読めるAIを先頭に)
 
 ## セットアップ(最初の1回)
-一括で行うなら、手元のパソコンで `bash worker/setup.sh` を実行すると、キーを順に聞かれて登録・公開までします(使わないAIは空Enterでとばせます)。
+一括で行うなら、手元のパソコンで次を実行すると、公開→キーの登録まで順に聞かれます(使わないAIは空Enterでとばせます)。
+- **Windows**: `worker\\setup.bat` をダブルクリック(Node.jsが必要)
+- **Mac / Linux**: `bash worker/setup.sh`
 手動で行う場合は次のとおりです。
 ```bash
 cd worker

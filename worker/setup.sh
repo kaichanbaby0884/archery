@@ -6,6 +6,9 @@ cd "$(dirname "$0")"
 command -v wrangler >/dev/null 2>&1 || { echo "wrangler が必要です: npm i -g wrangler"; exit 1; }
 wrangler whoami >/dev/null 2>&1 || wrangler login
 
+echo "まずサーバーを公開します..."
+wrangler deploy
+
 put() { # 名前 説明
   printf "\n%s\n  (空Enterでとばす) > " "$2"
   read -r -s val; echo
@@ -18,5 +21,4 @@ put OPENROUTER_API_KEY "OpenRouter のAPIキー(複数ある場合はカンマ�
 put ANTHROPIC_API_KEY  "Claude のAPIキー(有料・任意)"
 put DEEPSEEK_API_KEY   "DeepSeek のAPIキー(有料・任意)"
 
-wrangler deploy
 echo; echo "公開できました。表示されたURLと合言葉を、アプリの「AIコーチ → ⚙️」に入力してください。"

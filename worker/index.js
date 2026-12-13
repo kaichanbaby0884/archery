@@ -36,7 +36,8 @@ export default {
     });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (req.method !== 'POST') return json({ error: 'POSTのみ対応しています' }, 405);
-    if (!env.APP_PASS || req.headers.get('X-App-Pass') !== env.APP_PASS) {
+    const pass = String(env.APP_PASS || '').trim();
+    if (!pass || String(req.headers.get('X-App-Pass') || '').trim() !== pass) {
       return json({ error: 'パスフレーズが違います' }, 401);
     }
     if (!chain(env, 'detect').length && !chain(env, 'chat').length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
