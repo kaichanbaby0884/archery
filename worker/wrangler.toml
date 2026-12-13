@@ -1,0 +1,7 @@
+name = "archery-ai-proxy"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+# 秘密情報はここに書かず、wrangler secret put で登録します(README参照)
+# [vars]
+# ALLOWED_ORIGIN = "https://あなたのアプリのURL"
