@@ -623,6 +623,11 @@
   .photo-score-row{ display:flex; align-items:center; gap:10px; font-size:14px; margin-top:6px; }
   .photo-score-row select{ width:90px; min-height:44px; }
   .photo-score-sum{ font-size:13px; color:var(--sub); margin-top:6px; line-height:1.6; }
+  .photo-fit{ background:var(--card2); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+  .fit-row{ display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; margin-bottom:6px; }
+  .fit-row input{ flex:1; min-width:0; height:36px; }
+  .fit-nudge{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:4px; }
+  .fit-nudge button{ min-height:44px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:18px; }
   .photo-note{ font-size:12px; color:var(--sub); margin:-4px 0 10px; line-height:1.5; }
   .advice-text{ text-align:left; font-size:15px; line-height:1.8; white-space:pre-wrap; margin-bottom:16px; max-height:60vh; overflow:auto; -webkit-user-select:text; user-select:text; }
   .action-btn.ai{ background:var(--primary); color:#fff; border-color:transparent; }
@@ -1115,6 +1120,14 @@
   <div class="modal-box photo-box">
     <div class="photo-step" id="photoStep"></div>
     <canvas id="photoCanvas" class="photo-canvas"></canvas>
+    <div class="photo-fit hidden" id="photoFit">
+      <label class="fit-row">大きさ <input type="range" id="fitSize" min="3" max="70" step="0.1"></label>
+      <label class="fit-row" id="fitAngRow">傾き <input type="range" id="fitAng" min="-45" max="45" step="0.5"></label>
+      <div class="fit-nudge" aria-label="微調整">
+        <button type="button" data-n="-1,0">◀</button><button type="button" data-n="0,-1">▲</button>
+        <button type="button" data-n="0,1">▼</button><button type="button" data-n="1,0">▶</button>
+      </div>
+    </div>
     <div class="photo-warn hidden" id="photoWarn">⚠ 矢が密集・重なっている可能性があります。写真を見て、点を足したり消したりして確認してください。</div>
     <div class="photo-score hidden" id="photoScoreBox">
       <label class="cmp-toggle"><input type="checkbox" id="photoScoreOn" checked> 点数も入力する（的の外・見つからない矢は M）</label>
@@ -3338,23 +3351,27 @@
   const aiConfigured = () => hasOwnKey() || serverReady();
   const ownCooldown = new Map();
   let ownRR = 0;
-  function ownFail(name, res){
-    const e = new Error('AIの呼び出しに失敗しました (' + name + ' ' + res.status + ')');
+  async function ownFail(name, res){
+    let d = '';
+    try{ d = (await res.text()).slice(0, 400); }catch(e){}
+    const m = /"message"\s*:\s*"([^"]+)"/.exec(d);
+    const detail = (m ? m[1] : d).replace(/key=[^&\s"]+/g, 'key=***').replace(/\s+/g, ' ').slice(0, 140);
+    const e = new Error(name + ' ' + res.status + (detail ? ': ' + detail : ''));
     e.quota = res.status === 429 || res.status === 402;
     return e;
   }
   async function ownGemini(key, system, messages, maxTokens, json){
-    const model = 'gemini-2.5-flash';
+    const model = 'gemini-flash-latest';   // 常に最新のFlashを指す別名
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key), {
       method:'POST', headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({
         systemInstruction:{ parts:[{ text:system }] },
         contents: messages.map(m=>({ role: m.role === 'assistant' ? 'model' : 'user',
           parts: m.parts.map(x=> x.type === 'image' ? { inlineData:{ mimeType:'image/jpeg', data:x.data } } : { text:x.text }) })),
-        generationConfig:{ maxOutputTokens: maxTokens + 1024, thinkingConfig:{ thinkingBudget:0 }, ...(json ? { responseMimeType:'application/json' } : {}) }
+        generationConfig:{ maxOutputTokens: maxTokens + 4096, ...(json ? { responseMimeType:'application/json' } : {}) }
       })
     });
-    if(!res.ok) throw ownFail('gemini', res);
+    if(!res.ok) throw await ownFail('gemini', res);
     const d = await res.json();
     const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
     const t = parts.map(x=>x.text || '').join('\n');
@@ -3369,7 +3386,7 @@
         messages: messages.map(m=>({ role:m.role, content: m.parts.map(x=> x.type === 'image'
           ? { type:'image', source:{ type:'base64', media_type:'image/jpeg', data:x.data } } : { type:'text', text:x.text }) })) })
     });
-    if(!res.ok) throw ownFail('anthropic', res);
+    if(!res.ok) throw await ownFail('anthropic', res);
     const d = await res.json();
     return (d.content || []).filter(b=>b.type === 'text').map(b=>b.text).join('\n');
   }
@@ -3382,7 +3399,7 @@
     }));
     const res = await fetch(url, { method:'POST', headers:{ 'Authorization':'Bearer ' + key, 'Content-Type':'application/json' },
       body: JSON.stringify({ model, max_tokens:maxTokens, messages:msgs }) });
-    if(!res.ok) throw ownFail(name, res);
+    if(!res.ok) throw await ownFail(name, res);
     const d = await res.json();
     const t = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
     if(!t) throw new Error('AIから返事がありませんでした');
@@ -3392,6 +3409,7 @@
     const nImg = messages.reduce((n,m)=> n + m.parts.filter(x=>x.type === 'image').length, 0);
     const keys = ownKeys();
     let quotaHit = false, lastErr = null, tried = 0;
+    const hard = [];
     for(const p of OWN_ORDER[task]){
       const list = keyList(keys[p]);
       if(!list.length) continue;
@@ -3411,14 +3429,15 @@
           return await ownCompat(p, 'https://api.deepseek.com/chat/completions', key, 'deepseek-chat', system, messages, maxTokens, 'dataurl');
         }catch(e){
           if(e.quota){ ownCooldown.set(cd, Date.now() + 10*60*1000); quotaHit = true; }
+          else hard.push(p + ': ' + (e.message === 'Failed to fetch' ? 'ブラウザから直接つなげません' : e.message));
           lastErr = e;
         }
       }
     }
-    const err = new Error(quotaHit ? 'いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。'
-      : (lastErr ? ((lastErr.message === 'Failed to fetch') ? 'AIに直接つなげませんでした（このAIはブラウザから使えない可能性があります）' : lastErr.message)
-                 : 'この操作に使えるAIキーがありません（写真には画像対応のAIが必要です）'));
-    err.code = quotaHit ? 'busy' : 'own_failed';
+    const hardMsg = hard.length ? 'AIの呼び出しに失敗しました → ' + [...new Set(hard)].join(' ／ ').slice(0, 300) : '';
+    const err = new Error(hardMsg || (quotaHit ? 'いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。'
+      : 'この操作に使えるAIキーがありません（写真には画像対応のAIが必要です）'));
+    err.code = hardMsg ? 'own_failed' : (quotaHit ? 'busy' : 'own_failed');
     throw err;
   }
   const COACH_PROMPT = `あなたは経験豊富なアーチェリーのコーチです。選手とチャットで会話しながら、日本語でやさしく具体的にアドバイスします。
@@ -3542,7 +3561,9 @@
   });
 
   function photoStart(){
-    photo.step = 'center'; photo.pts = []; photo.busy = false; photo.r = 0; photo.uncertain = false;
+    photo.step = 'fit'; photo.pts = []; photo.busy = false; photo.r = 0; photo.uncertain = false;
+    const w = photo.src.width, h = photo.src.height;
+    photo.fit = photo.tri ? { cx:w/2, cy:h/2, r:Math.min(w*0.3, h*0.13), ang:0 } : { cx:w/2, cy:h/2, r:Math.min(w,h)*0.38, ang:0 };
     $('photoOverlay').classList.add('show');
     photoRender();
   }
@@ -3556,8 +3577,16 @@
     const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy;
     return [0,0.5,1].map(t=>({ x: photo.cx + dx*t, y: photo.cy + dy*t }));
   }
+  // 位置合わせの状態(photo.fit) → 計算用の値(中心・半径・3スポットの上下の中心)
+  function fitToPhoto(){
+    const f = photo.fit; photo.r = f.r;
+    if(!photo.tri){ photo.cx = f.cx; photo.cy = f.cy; photo.ex = f.cx + f.r; photo.ey = f.cy; return; }
+    const d = f.r / 0.24, a = f.ang * Math.PI / 180, ux = Math.sin(a), uy = Math.cos(a);
+    photo.cx = f.cx - ux*d/2; photo.cy = f.cy - uy*d/2; photo.ex = f.cx + ux*d/2; photo.ey = f.cy + uy*d/2;
+  }
   function photoRender(){
     const src = photo.src; if(!src) return;
+    if(photo.step === 'fit') fitToPhoto();
     const maxW = Math.min(window.innerWidth - 72, 420);
     photoCv.width = src.width; photoCv.height = src.height;
     photoCv.style.width = maxW + 'px';
@@ -3570,28 +3599,39 @@
       g.fillStyle = color; g.fill(); g.lineWidth = 0.8*u; g.strokeStyle = '#fff'; g.stroke();
       if(label){ g.fillStyle = '#000'; g.font = 'bold ' + (3.6*u) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y); }
     }
-    if(photo.step !== 'center') dot(photo.cx, photo.cy, '#00e5ff');
-    if(photo.tri && photo.step !== 'center' && photo.step !== 'edge') dot(photo.ex, photo.ey, '#00e5ff');
-    if(photo.r > 0 && photo.step !== 'center' && photo.step !== 'edge'){
-      g.lineWidth = 0.9*u; g.strokeStyle = '#00e5ff'; g.setLineDash([3*u, 2*u]);
-      (photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}]).forEach(f=>{
-        g.beginPath(); g.arc(f.x, f.y, photo.r, 0, Math.PI*2); g.stroke();
+    if(photo.step === 'fit' || photo.step === 'review'){
+      const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
+      const fitting = photo.step === 'fit';
+      faces.forEach(f=>{
+        // 得点リングのガイド線(写真の的の線と重ねて合わせる)
+        const rings = photo.tri ? 5 : 10;
+        for(let k=1;k<=rings;k++){
+          g.beginPath(); g.arc(f.x, f.y, photo.r * k / rings, 0, Math.PI*2);
+          g.lineWidth = (k === rings ? 1.1 : 0.45) * u; g.strokeStyle = k === rings ? '#00e5ff' : 'rgba(0,229,255,0.55)';
+          g.setLineDash(k === rings ? [] : [2*u, 2*u]); g.stroke();
+        }
+        g.setLineDash([]);
+        if(fitting){   // 十字
+          g.beginPath(); g.moveTo(f.x - 5*u, f.y); g.lineTo(f.x + 5*u, f.y); g.moveTo(f.x, f.y - 5*u); g.lineTo(f.x, f.y + 5*u);
+          g.lineWidth = 0.8*u; g.strokeStyle = '#00e5ff'; g.stroke();
+        }
       });
-      g.setLineDash([]);
     }
     if(photo.step === 'review') photo.pts.forEach((p, i)=> dot(p.x, p.y, '#ff5a1f', String(i+1)));
     const stepEl = $('photoStep');
     photoRedo.disabled = photo.busy;
     photoGo.disabled = false;
-    if(photo.step === 'center'){
-      stepEl.textContent = photo.tri ? '① いちばん上の的の中心（真ん中）をタップしてください' : '① 的の中心（真ん中）をタップしてください';
-      photoGo.textContent = '次へ'; photoGo.disabled = true;
-    } else if(photo.step === 'edge'){
-      stepEl.textContent = photo.tri ? '② いちばん下の的の中心をタップしてください' : '② 的の一番外側の縁をタップしてください（どの方向でもOK）';
-      photoGo.textContent = '次へ'; photoGo.disabled = true;
-    } else if(photo.step === 'ready'){
-      stepEl.textContent = '水色の点線が的の外周に合っていれば「読み取る」を押してください。ずれていたら「やり直す」です。';
-      photoGo.textContent = '🤖 読み取る';
+    photoCv.style.touchAction = photo.step === 'fit' ? 'none' : 'manipulation';
+    const fitBox = $('photoFit');
+    fitBox.classList.toggle('hidden', !(photo.step === 'fit' && !photo.busy));
+    if(photo.step === 'fit'){
+      $('fitSize').value = photo.fit.r / Math.max(src.width, src.height) * 100;
+      $('fitAng').value = photo.fit.ang;
+      $('fitAngRow').classList.toggle('hidden', !photo.tri);
+      stepEl.textContent = photo.tri
+        ? '水色の輪を3つの的に重ねてください。ドラッグで移動、2本指か「大きさ」で拡大縮小、「傾き」で回転。いちばん外側の輪が的の一番外側の線に合えばOKです。'
+        : '水色の輪を的に重ねてください。ドラッグで移動、2本指か「大きさ」で拡大縮小。いちばん外側の輪が的の一番外側の線に合えばOKです（点線は得点リングの目安）。';
+      photoGo.textContent = '🤖 この位置で読み取る';
     } else if(photo.step === 'review'){
       stepEl.textContent = photo.pts.length
         ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をタップで削除・写真をタップで追加できます。')
@@ -3634,27 +3674,49 @@
   }
   ['photoScoreOn','photoShots'].forEach(id=> $(id).addEventListener('change', photoReviewExtras));
   photoCv.addEventListener('click', (e)=>{
-    if(photo.busy || !photo.src) return;
+    if(photo.busy || !photo.src || photo.step !== 'review') return;
     const rect = photoCv.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width * photoCv.width;
     const y = (e.clientY - rect.top) / rect.height * photoCv.height;
-    if(photo.step === 'center'){
-      photo.cx = x; photo.cy = y; photo.step = 'edge';
-    } else if(photo.step === 'edge'){
-      photo.ex = x; photo.ey = y;
-      const d = Math.hypot(x - photo.cx, y - photo.cy);
-      if(d < photoCv.width * 0.05){ showToast('最初の点から離れた場所をタップしてください'); return; }
-      // 丸い的: 中心→縁までが半径 / 3スポット: 上下の的の中心間の距離の0.24倍が各的の半径
-      photo.r = photo.tri ? d * 0.24 : d;
-      photo.step = 'ready';
-    } else if(photo.step === 'review'){
-      const hit = photoCv.width * 0.04;
-      const idx = photo.pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < hit);
-      if(idx >= 0) photo.pts.splice(idx, 1); else photo.pts.push({x, y});
-    } else return;
+    const hit = photoCv.width * 0.04;
+    const idx = photo.pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < hit);
+    if(idx >= 0) photo.pts.splice(idx, 1); else photo.pts.push({x, y});
     photoRender();
   });
-  photoRedo.addEventListener('click', ()=>{ photo.step = 'center'; photo.pts = []; photo.r = 0; photoRender(); });
+  // 位置合わせ: 1本指ドラッグ=移動 / 2本指ピンチ=大きさ
+  const fitPtrs = new Map();
+  const toCanvas = (dx, dy)=>{ const rc = photoCv.getBoundingClientRect(); return { x: dx / rc.width * photoCv.width, y: dy / rc.height * photoCv.height }; };
+  photoCv.addEventListener('pointerdown', (e)=>{
+    if(photo.step !== 'fit' || photo.busy) return;
+    photoCv.setPointerCapture(e.pointerId);
+    fitPtrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
+    e.preventDefault();
+  });
+  photoCv.addEventListener('pointermove', (e)=>{
+    if(photo.step !== 'fit' || !fitPtrs.has(e.pointerId)) return;
+    const prev = fitPtrs.get(e.pointerId);
+    const f = photo.fit, maxSide = Math.max(photo.src.width, photo.src.height);
+    if(fitPtrs.size === 1){
+      const d = toCanvas(e.clientX - prev.x, e.clientY - prev.y);
+      f.cx += d.x; f.cy += d.y;
+    } else if(fitPtrs.size === 2){
+      const other = [...fitPtrs.entries()].find(([id])=> id !== e.pointerId)[1];
+      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if(d0 > 10) f.r = Math.min(maxSide * 0.7, Math.max(maxSide * 0.03, f.r * d1 / d0));
+      const m = toCanvas((e.clientX - prev.x) / 2, (e.clientY - prev.y) / 2);
+      f.cx += m.x; f.cy += m.y;
+    }
+    fitPtrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
+    photoRender();
+  });
+  ['pointerup','pointercancel'].forEach(ev=> photoCv.addEventListener(ev, (e)=>{ fitPtrs.delete(e.pointerId); }));
+  $('fitSize').addEventListener('input', ()=>{ photo.fit.r = +$('fitSize').value / 100 * Math.max(photo.src.width, photo.src.height); photoRender(); });
+  $('fitAng').addEventListener('input', ()=>{ photo.fit.ang = +$('fitAng').value; photoRender(); });
+  document.querySelectorAll('#photoFit .fit-nudge button').forEach(b=> b.addEventListener('click', ()=>{
+    const [dx, dy] = b.dataset.n.split(',').map(Number), step = photo.src.width * 0.004;
+    photo.fit.cx += dx * step; photo.fit.cy += dy * step; photoRender();
+  }));
+  photoRedo.addEventListener('click', ()=>{ photo.step = 'fit'; photo.pts = []; photo.uncertain = false; photoRender(); });   // 輪の位置を調整し直す
   $('photoCancel').addEventListener('click', photoClose);
 
   // 写真上の点 → 的面の中の位置(半径=1の単位)。3スポットは一番近い的面を基準にする
@@ -3703,7 +3765,8 @@
     return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photo.r * f };
   }
   photoGo.addEventListener('click', async ()=>{
-    if(photo.step === 'ready'){
+    if(photo.step === 'fit'){
+      fitToPhoto();
       photo.busy = true; photoRender();
       try{
         const cr = photoCrop();
