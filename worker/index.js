@@ -27,24 +27,42 @@ export default {
   async fetch(req, env) {
     const cors = {
       'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
-      'Access-Control-Allow-Headers': 'Content-Type, X-App-Pass',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-App-Pass, X-Device-Id',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Vary': 'Origin',
     };
     const json = (o, s = 200) => new Response(JSON.stringify(o), {
       status: s, headers: { ...cors, 'Content-Type': 'application/json' },
     });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const path = new URL(req.url).pathname;
+    if (req.method === 'GET' && path === '/admin') return new Response(ADMIN_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (req.method !== 'POST') return json({ error: 'POSTのみ対応しています' }, 405);
     const pass = String(env.APP_PASS || '').trim();
-    if (!pass || String(req.headers.get('X-App-Pass') || '').trim() !== pass) {
-      return json({ error: 'パスフレーズが違います' }, 401);
+    const given = String(req.headers.get('X-App-Pass') || '').trim();
+    const isOwner = !!pass && given === pass;
+    // 端末ごとの合言葉: 「名前.署名」。署名は APP_PASS を知っている人(管理者)しか作れない
+    if (!isOwner && !(await deviceOk(pass, given, env))) return json({ error: 'パスフレーズが違います' }, 401);
+    if (path === '/issue' || path === '/unbind' || path === '/devices') {
+      if (!isOwner) return json({ error: '管理者のパスフレーズが必要です' }, 403);
+      let b; try { b = await req.json(); } catch { b = {}; }
+      const name = String(b.name || '').trim();
+      if (path === '/devices') return json({ devices: env.DEVICES ? await bindings(env, { op: 'list' }) : [], bound: !!env.DEVICES });
+      if (!/^[A-Za-z0-9_-]{1,24}$/.test(name)) return json({ error: '端末名は英数字・_・-で24文字までにしてください' }, 400);
+      if (path === '/unbind') { if (env.DEVICES) await bindings(env, { op: 'unbind', name }); return json({ ok: true, name }); }
+      return json({ name, code: name + '.' + await sign(pass, name) });
+    }
+    // 1つの合言葉は1台だけ: 最初に使った端末のIDを記録し、別の端末からは使えなくする(管理者は対象外)
+    if (!isOwner && env.DEVICES) {
+      const id = String(req.headers.get('X-Device-Id') || '').trim();
+      if (!/^[A-Za-z0-9]{16,64}$/.test(id)) return json({ error: 'この端末を識別できません。アプリを最新にしてください', code: 'device_unknown' }, 403);
+      const r = await bindings(env, { op: 'check', name: given.slice(0, given.lastIndexOf('.')), id });
+      if (!r.ok) return json({ error: 'この合言葉はすでに別の端末で使われています。端末を変えたときは管理者に「紐づけ解除」を頼んでください', code: 'device_bound' }, 403);
     }
     if (!chain(env, 'detect').length && !chain(env, 'chat').length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
 
     let body;
     try { body = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
-    const path = new URL(req.url).pathname;
 
     try {
       if (path === '/detect') return json(await detect(body, env));
@@ -55,6 +73,53 @@ export default {
     }
   },
 };
+
+const bindings = async (env, msg) => {
+  const stub = env.DEVICES.get(env.DEVICES.idFromName('all'));
+  return (await stub.fetch('https://do/', { method: 'POST', body: JSON.stringify(msg) })).json();
+};
+// 端末の紐づけを覚えておく Durable Object(合言葉の名前 → 最初に使った端末ID)
+export class Devices {
+  constructor(state) { this.st = state.storage; }
+  async fetch(req) {
+    const m = await req.json(); const now = Date.now();
+    if (m.op === 'check') {
+      const cur = await this.st.get(m.name);
+      if (!cur) { await this.st.put(m.name, { id: m.id, first: now, last: now, n: 1 }); return Response.json({ ok: true }); }
+      if (cur.id !== m.id) return Response.json({ ok: false });
+      cur.last = now; cur.n++; await this.st.put(m.name, cur); return Response.json({ ok: true });
+    }
+    if (m.op === 'unbind') { await this.st.delete(m.name); return Response.json({ ok: true }); }
+    const all = await this.st.list();
+    return Response.json([...all].map(([name, v]) => ({ name, first: v.first, last: v.last, n: v.n })));
+  }
+}
+async function sign(secret, name) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('device:' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(name)));
+  return [...sig].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function deviceOk(secret, given, env) {
+  const i = given.lastIndexOf('.');
+  if (!secret || i < 1) return false;
+  const name = given.slice(0, i), code = given.slice(i + 1);
+  if (!/^[A-Za-z0-9_-]{1,24}$/.test(name)) return false;
+  if (String(env.REVOKED || '').split(/[\s,]+/).filter(Boolean).includes(name)) return false;   // 無効にした端末
+  const want = await sign(secret, name);
+  let d = 0; for (let k = 0; k < want.length; k++) d |= want.charCodeAt(k) ^ (code.charCodeAt(k) || 0);
+  return code.length === want.length && d === 0;
+}
+// 管理者用ページ(合言葉はどこにも保存されません)
+const ADMIN_HTML = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>端末の合言葉を発行</title>
+<body style="font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px"><h2>端末の合言葉を発行</h2>
+<p>管理者のパスフレーズと端末名(英数字)を入れると、その端末専用の合言葉ができます。</p>
+<input id=a type=password placeholder="管理者のパスフレーズ" style="width:100%;padding:10px;margin:6px 0">
+<input id=n placeholder="端末名 例: taro-iphone" style="width:100%;padding:10px;margin:6px 0">
+<button id=b style="padding:10px 16px">発行</button> <button id=u style="padding:10px 16px">紐づけ解除</button> <button id=l style="padding:10px 16px">使用状況</button><pre id=o style="white-space:pre-wrap;word-break:break-all;font-size:16px"></pre>
+<script>const go=async(p)=>{o.textContent='…';try{const r=await fetch(p,{method:'POST',headers:{'X-App-Pass':a.value,'Content-Type':'application/json'},body:JSON.stringify({name:n.value})});return await r.json()}catch(e){return{error:'通信に失敗しました'}}};
+b.onclick=async()=>{const j=await go('/issue');o.textContent=j.code?('この合言葉を渡してください:\\n'+j.code):(j.error||'失敗しました')};
+u.onclick=async()=>{const j=await go('/unbind');o.textContent=j.ok?(j.name+' の紐づけを解除しました。次に使った端末が新しい端末になります'):(j.error||'失敗しました')};
+l.onclick=async()=>{const j=await go('/devices');o.textContent=j.devices?(j.devices.length?j.devices.map(d=>d.name+'  最終 '+new Date(d.last).toLocaleString()+'  '+d.n+'回').join('\\n'):'まだ使われていません'):(j.error||'失敗しました')};</script>`;
 
 const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
 // 試す順番(キーが登録されているものだけ)
