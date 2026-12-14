@@ -213,6 +213,7 @@ async function detect(b, env) {
     ' 2. 穴・裂け目・黒ずみ・影・テープ・的紙の縁・ピン(留め具)・的の外の物は矢ではありません。数えないでください。\n' +
     ' 3. 矢は真正面からではなく斜めに写ることが多く、シャフトが的面に入る根本の点を答えてください(羽根側の先端ではありません)。\n' +
     ' 4. 矢が重なっている場合は、羽根やノックの数・色・向きの違いから1本ずつに分け、同じ矢を2回数えないでください。\n' +
+    ' 4b. 写真の端で一部が見切れている矢でも、的面に刺さっている点(またはその位置が推定できる場合)があれば数えてください。刺さっている点が写真の外にはみ出していて推定もできない場合だけ数えません。見切れた矢の座標は、画像の範囲内(端ぎりぎり)に収めて答えてください。\n' +
     ' 5. 迷う場合は、本数を水増しせず、見える確かな矢だけを答えて \"uncertain\": true にしてください。\n' +
     (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
     '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
@@ -228,7 +229,9 @@ async function detect(b, env) {
   if (parsed.is_target === false) throw new HttpError('的が写っていないようです。的全体が写る写真を撮り直してください。', 422, { code: 'not_target' });
   const arrows = (parsed.arrows || [])
     .map(a => ({ x: Number(a.x), y: Number(a.y) }))
-    .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) && a.x >= 0 && a.y >= 0 && a.x <= width && a.y <= height)
+    .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) &&
+      a.x >= -width * 0.05 && a.y >= -height * 0.05 && a.x <= width * 1.05 && a.y <= height * 1.05)   // 端で見切れた矢は少しはみ出しても拾う
+    .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)) }))
     .slice(0, 12);
   return { arrows, uncertain: parsed.uncertain === true };
 }
