@@ -28,23 +28,32 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
       'Access-Control-Allow-Headers': 'Content-Type, X-App-Pass',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Vary': 'Origin',
     };
     const json = (o, s = 200) => new Response(JSON.stringify(o), {
       status: s, headers: { ...cors, 'Content-Type': 'application/json' },
     });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const path = new URL(req.url).pathname;
+    if (req.method === 'GET' && path === '/admin') return new Response(ADMIN_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (req.method !== 'POST') return json({ error: 'POSTのみ対応しています' }, 405);
     const pass = String(env.APP_PASS || '').trim();
-    if (!pass || String(req.headers.get('X-App-Pass') || '').trim() !== pass) {
-      return json({ error: 'パスフレーズが違います' }, 401);
+    const given = String(req.headers.get('X-App-Pass') || '').trim();
+    const isOwner = !!pass && given === pass;
+    // 端末ごとの合言葉: 「名前.署名」。署名は APP_PASS を知っている人(管理者)しか作れない
+    if (!isOwner && !(await deviceOk(pass, given, env))) return json({ error: 'パスフレーズが違います' }, 401);
+    if (path === '/issue') {
+      if (!isOwner) return json({ error: '管理者のパスフレーズが必要です' }, 403);
+      let b; try { b = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
+      const name = String(b.name || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,24}$/.test(name)) return json({ error: '端末名は英数字・_・-で24文字までにしてください' }, 400);
+      return json({ name, code: name + '.' + await sign(pass, name) });
     }
     if (!chain(env, 'detect').length && !chain(env, 'chat').length) return json({ error: 'サーバーにAPIキーが設定されていません' }, 500);
 
     let body;
     try { body = await req.json(); } catch { return json({ error: '不正なリクエストです' }, 400); }
-    const path = new URL(req.url).pathname;
 
     try {
       if (path === '/detect') return json(await detect(body, env));
@@ -55,6 +64,30 @@ export default {
     }
   },
 };
+
+async function sign(secret, name) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('device:' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(name)));
+  return [...sig].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function deviceOk(secret, given, env) {
+  const i = given.lastIndexOf('.');
+  if (!secret || i < 1) return false;
+  const name = given.slice(0, i), code = given.slice(i + 1);
+  if (!/^[A-Za-z0-9_-]{1,24}$/.test(name)) return false;
+  if (String(env.REVOKED || '').split(/[\s,]+/).filter(Boolean).includes(name)) return false;   // 無効にした端末
+  const want = await sign(secret, name);
+  let d = 0; for (let k = 0; k < want.length; k++) d |= want.charCodeAt(k) ^ (code.charCodeAt(k) || 0);
+  return code.length === want.length && d === 0;
+}
+// 管理者用ページ(合言葉はどこにも保存されません)
+const ADMIN_HTML = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>端末の合言葉を発行</title>
+<body style="font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px"><h2>端末の合言葉を発行</h2>
+<p>管理者のパスフレーズと端末名(英数字)を入れると、その端末専用の合言葉ができます。</p>
+<input id=a type=password placeholder="管理者のパスフレーズ" style="width:100%;padding:10px;margin:6px 0">
+<input id=n placeholder="端末名 例: taro-iphone" style="width:100%;padding:10px;margin:6px 0">
+<button id=b style="padding:10px 16px">発行</button><pre id=o style="white-space:pre-wrap;word-break:break-all;font-size:16px"></pre>
+<script>b.onclick=async()=>{o.textContent='…';try{const r=await fetch('/issue',{method:'POST',headers:{'X-App-Pass':a.value,'Content-Type':'application/json'},body:JSON.stringify({name:n.value})});const j=await r.json();o.textContent=j.code?('この合言葉を渡してください:\n'+j.code):(j.error||'失敗しました')}catch(e){o.textContent='通信に失敗しました'}}</script>`;
 
 const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
 // 試す順番(キーが登録されているものだけ)
