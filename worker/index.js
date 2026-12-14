@@ -75,6 +75,7 @@ const countImages = msgs => msgs.reduce((n, m) => n + m.parts.filter(x => x.type
 async function llm(env, system, messages, maxTokens, opts = {}) {
   const nImg = countImages(messages);
   let quotaHit = false, lastErr = null, skippedForImages = false;
+  const hardErrs = [];   // 上限以外の失敗(原因をそのまま画面に出す)
   for (const p of chain(env, opts.task)) {
     if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
     if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
@@ -89,10 +90,12 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
         return await callProvider(p, e2, nImg, system, messages, maxTokens, opts);
       } catch (e) {
         if (e.quota) { cooldown.set(cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; }
+        else hardErrs.push(e.message);
         lastErr = e;                                   // 次のキー/AIを試す
       }
     }
   }
+  if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
   if (quotaHit) throw new HttpError('いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。', 503, { code: 'busy' });
   if (!lastErr && skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
   throw lastErr || new HttpError('使えるAIがありません', 500);
@@ -109,9 +112,13 @@ function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
     env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
 }
 
-function failure(name, res) {
+async function failure(name, res) {
   const quota = res.status === 429 || res.status === 402;
-  return new HttpError('AIの呼び出しに失敗しました (' + name + ' ' + res.status + ')', quota ? 429 : 502, { quota });
+  let d = '';
+  try { d = (await res.text()).slice(0, 400); } catch { /* ignore */ }
+  const m = /"message"\s*:\s*"([^"]+)"/.exec(d);
+  const detail = (m ? m[1] : d).replace(/key=[^&\s"]+/g, 'key=***').replace(/\s+/g, ' ').slice(0, 140);
+  return new HttpError(name + ' ' + res.status + (detail ? ': ' + detail : ''), quota ? 429 : 502, { quota });
 }
 
 async function anthropic(env, system, messages, maxTokens) {
@@ -128,13 +135,13 @@ async function anthropic(env, system, messages, maxTokens) {
       })),
     }),
   });
-  if (!res.ok) throw failure('anthropic', res);
+  if (!res.ok) throw await failure('anthropic', res);
   const data = await res.json();
   return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
 }
 
 async function gemini(env, system, messages, maxTokens, opts) {
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || 'gemini-flash-latest';   // 常に最新のFlashを指す別名
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
@@ -142,8 +149,7 @@ async function gemini(env, system, messages, maxTokens, opts) {
       parts: m.parts.map(x => x.type === 'image' ? { inlineData: { mimeType: 'image/jpeg', data: x.data } } : { text: x.text }),
     })),
     generationConfig: {
-      maxOutputTokens: maxTokens + 1024,
-      ...(/flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      maxOutputTokens: maxTokens + 4096,   // 内部の思考ぶんの余裕
       ...(opts.json ? { responseMimeType: 'application/json' } : {}),
     },
   };
@@ -152,7 +158,7 @@ async function gemini(env, system, messages, maxTokens, opts) {
     headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw failure('gemini', res);
+  if (!res.ok) throw await failure('gemini', res);
   const data = await res.json();
   const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
   const text = parts.map(x => x.text || '').join('\n');
@@ -174,7 +180,7 @@ async function openaiCompat(name, url, key, model, system, messages, maxTokens, 
     headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
     body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
   });
-  if (!res.ok) throw failure(name, res);
+  if (!res.ok) throw await failure(name, res);
   const data = await res.json();
   const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
   if (!text) throw new HttpError('AIから返事がありませんでした', 502);

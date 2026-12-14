@@ -16,7 +16,7 @@ APIキーをアプリに入れないため、このサーバーが代わりにAn
 | `deepseek` | 有料(安価) | 読めない | `DEEPSEEK_API_KEY` |
 | `anthropic` | 有料 | 読める | `ANTHROPIC_API_KEY` |
 
-- モデル名は、無料枠の変更に合わせて `GEMINI_MODEL` `GLM_MODEL` `GLM_VISION_MODEL` `OPENROUTER_MODEL` で上書きできます。
+- モデル名は、無料枠の変更に合わせて `GEMINI_MODEL`(既定は最新Flashを指す `gemini-flash-latest`) `GLM_MODEL` `GLM_VISION_MODEL` `OPENROUTER_MODEL` で上書きできます。
 - 無料枠は「キーごと」に数えられるので、複数人で1つのサーバーを使うと早く上限に達します。
 - 無料枠のデータはAIの改善に使われることがあります。気になる場合は有料のAIを選んでください。
 - GLM・OpenRouterの呼び出しは、公式ドキュメントをもとにした設定です。実際のキーで動作確認してから使ってください。
