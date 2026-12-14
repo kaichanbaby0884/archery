@@ -10,3 +10,12 @@ PROVIDERS = "gemini,glm,openrouter"
 DETECT_PROVIDERS = "glm,gemini,openrouter"
 CHAT_PROVIDERS = "gemini,openrouter,glm"
 # ALLOWED_ORIGIN = "https://あなたのアプリのURL"
+
+# 「1つの合言葉=1台」の紐づけを覚えておく場所(自動で作られます。設定は不要)
+[[durable_objects.bindings]]
+name = "DEVICES"
+class_name = "Devices"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Devices"]
