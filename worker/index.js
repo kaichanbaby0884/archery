@@ -4,7 +4,7 @@
 // 上限(429など)に達したAIは一定時間とばして、次のAIを自動で試します。全部だめなら「今は使えません」を返します。
 //   gemini      無料枠あり・画像OK       Secret: GEMINI_API_KEY      (GEMINI_MODEL  既定 gemini-2.5-flash)
 //   glm         無料モデルあり・画像は1枚まで Secret: GLM_API_KEY      (GLM_MODEL 既定 glm-4.5-flash / GLM_VISION_MODEL 既定 glm-4v-flash)
-//   openrouter  無料モデルあり           Secret: OPENROUTER_API_KEY  (OPENROUTER_MODEL 既定 google/gemma-3-27b-it:free)
+//   openrouter  無料モデルあり           Secret: OPENROUTER_API_KEY  (OPENROUTER_MODEL 既定 openrouter/free)
 //   deepseek    有料・文章のみ           Secret: DEEPSEEK_API_KEY    (DEEPSEEK_MODEL 既定 deepseek-chat)
 //   anthropic   有料・画像OK             Secret: ANTHROPIC_API_KEY   (ANTHROPIC_MODEL 既定 claude-sonnet-5-5)
 // 用途別の順番: DETECT_PROVIDERS(写真読み取り) / CHAT_PROVIDERS(アドバイス)。未設定なら PROVIDERS を使います。
@@ -107,7 +107,7 @@ function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
     nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
   if (p === 'openrouter') return openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
-    env.OPENROUTER_MODEL || 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+    env.OPENROUTER_MODEL || 'openrouter/free', system, messages, maxTokens, 'dataurl');
   return openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
     env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
 }
