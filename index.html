@@ -3425,7 +3425,7 @@
           if(p === 'gemini') return await ownGemini(key, system, messages, maxTokens, json);
           if(p === 'anthropic') return await ownAnthropic(key, system, messages, maxTokens);
           if(p === 'glm') return await ownCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', key, nImg ? 'glm-4v-flash' : 'glm-4.5-flash', system, messages, maxTokens, 'raw');
-          if(p === 'openrouter') return await ownCompat(p, 'https://openrouter.ai/api/v1/chat/completions', key, 'google/gemma-3-27b-it:free', system, messages, maxTokens, 'dataurl');
+          if(p === 'openrouter') return await ownCompat(p, 'https://openrouter.ai/api/v1/chat/completions', key, 'openrouter/free', system, messages, maxTokens, 'dataurl');
           return await ownCompat(p, 'https://api.deepseek.com/chat/completions', key, 'deepseek-chat', system, messages, maxTokens, 'dataurl');
         }catch(e){
           if(e.quota){ ownCooldown.set(cd, Date.now() + 10*60*1000); quotaHit = true; }
