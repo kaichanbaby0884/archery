@@ -11,11 +11,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="アーチェリー得点">
-<meta name="theme-color" content="#0e1320" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" id="metaTheme" content="#0e1320">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
 
+<script>
+// 見た目の設定（自動 / ライト / ダーク）: 画面が開く前に適用してちらつきを防ぐ
+(function(){
+  var t = null; try{ t = JSON.parse(localStorage.getItem('archery-theme')); }catch(e){}
+  if(t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
 <style>
   :root{
     --bg:#0e1320;
@@ -42,7 +48,7 @@
     color-scheme:dark;
   }
   @media (prefers-color-scheme: light){
-    :root{
+    :root:not([data-theme]){
       --bg:#f2f4f8;
       --bg-blur:rgba(242,244,248,0.9);
       --card:#ffffff;
@@ -61,6 +67,25 @@
       --ring-miss:#d6dbe7; --ring-miss-t:#445;
       color-scheme:light;
     }
+  }
+  :root[data-theme="light"]{
+      --bg:#f2f4f8;
+      --bg-blur:rgba(242,244,248,0.9);
+      --card:#ffffff;
+      --card2:#eaeef5;
+      --line:#d8deea;
+      --text:#1a2233;
+      --sub:#566079;
+      --sub2:#7b859c;
+      --primary:#1767b3;
+      --accent:#b36b00;
+      --danger:#c62f3a;
+      --danger-bg:#c62f3a;
+      --green:#1f8a7d;
+      --shadow:0 1px 6px rgba(20,30,60,0.10);
+      --ring-white:#f4f2ea;
+      --ring-miss:#d6dbe7; --ring-miss-t:#445;
+      color-scheme:light;
   }
   *{box-sizing:border-box;}
   html,body{
@@ -111,6 +136,7 @@
     min-height:16px;
     white-space:nowrap;
   }
+  .theme-btn{ border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; min-width:44px; min-height:36px; padding:0 8px; font-size:13px; font-weight:700; cursor:pointer; margin-left:8px; flex:none; }
   .mode-switch{
     display:grid;
     grid-template-columns:repeat(5,1fr);
@@ -731,6 +757,7 @@
     <div class="title-row">
       <h1>🎯 アーチェリー得点計算</h1>
       <div class="save-status" id="saveStatus" role="status" aria-live="polite"></div>
+      <button class="theme-btn" id="themeBtn" onclick="cycleTheme()" aria-label="表示の設定（自動・ライト・ダーク）">🌓</button>
     </div>
     <div class="mode-switch six" role="tablist" aria-label="記録モード">
       <button class="mode-btn" id="modeBtn6" role="tab" onclick="setMode('6')">6本<br>ずつ</button>
@@ -1258,6 +1285,22 @@
       cancelBtn.addEventListener('click', onNo);
     });
   }
+  /* ---------- 見た目の設定: 自動 → ライト → ダーク ---------- */
+  const THEME_LABEL = { auto:'🌓 自動', light:'☀️ ライト', dark:'🌙 ダーク' };
+  function themeNow(){ const t = document.documentElement.getAttribute('data-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
+  function applyTheme(t){
+    if(t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+    try{ localStorage.setItem('archery-theme', JSON.stringify(t)); }catch(e){}
+    const light = t === 'light' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const meta = document.getElementById('metaTheme'); if(meta) meta.setAttribute('content', light ? '#f2f4f8' : '#0e1320');
+    const b = document.getElementById('themeBtn'); if(b) b.textContent = THEME_LABEL[t].split(' ')[0];
+  }
+  function cycleTheme(){
+    const n = { auto:'light', light:'dark', dark:'auto' }[themeNow()];
+    applyTheme(n); showToast('表示: ' + THEME_LABEL[n].split(' ')[1]);
+  }
+  applyTheme(themeNow());
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', ()=>{ if(themeNow() === 'auto') applyTheme('auto'); });
   function showToast(message){
     const t = document.getElementById('toast');
     t.textContent = message;
@@ -3621,7 +3664,7 @@
     const stepEl = $('photoStep');
     photoRedo.disabled = photo.busy;
     photoGo.disabled = false;
-    photoCv.style.touchAction = photo.step === 'fit' ? 'none' : 'manipulation';
+    photoCv.style.touchAction = (photo.step === 'fit' || photo.step === 'review') ? 'none' : 'manipulation';
     const fitBox = $('photoFit');
     fitBox.classList.toggle('hidden', !(photo.step === 'fit' && !photo.busy));
     if(photo.step === 'fit'){
@@ -3634,7 +3677,7 @@
       photoGo.textContent = '🤖 この位置で読み取る';
     } else if(photo.step === 'review'){
       stepEl.textContent = photo.pts.length
-        ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をタップで削除・写真をタップで追加できます。')
+        ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をドラッグで動かす・タップで削除・写真をタップで追加できます。')
         : '矢が見つかりませんでした。写真をタップして手動で追加できます。';
       photoGo.textContent = '的に追加 (' + photo.pts.length + ')';
       photoGo.disabled = photo.pts.length === 0;
@@ -3678,11 +3721,36 @@
     const rect = photoCv.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width * photoCv.width;
     const y = (e.clientY - rect.top) / rect.height * photoCv.height;
+    if(Date.now() < photoDragUntil) return;   // ドラッグ直後のタップは無視
     const hit = photoCv.width * 0.04;
     const idx = photo.pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < hit);
     if(idx >= 0) photo.pts.splice(idx, 1); else photo.pts.push({x, y});
     photoRender();
   });
+  // 確認画面: 点をドラッグして位置を直す
+  let photoDragUntil = 0, photoDrag = null;
+  photoCv.addEventListener('pointerdown', (e)=>{
+    if(photo.step !== 'review' || photo.busy) return;
+    const rc = photoCv.getBoundingClientRect();
+    const x = (e.clientX - rc.left) / rc.width * photoCv.width, y = (e.clientY - rc.top) / rc.height * photoCv.height;
+    const hit = photoCv.width * 0.05;
+    let best = -1, bd = hit;
+    photo.pts.forEach((p, i)=>{ const d = Math.hypot(p.x - x, p.y - y); if(d < bd){ bd = d; best = i; } });
+    if(best >= 0){ photoDrag = { id:e.pointerId, i:best, sx:e.clientX, sy:e.clientY, moved:false }; photoCv.setPointerCapture(e.pointerId); }
+  });
+  photoCv.addEventListener('pointermove', (e)=>{
+    if(!photoDrag || photoDrag.id !== e.pointerId) return;
+    if(!photoDrag.moved && Math.hypot(e.clientX - photoDrag.sx, e.clientY - photoDrag.sy) < 6) return;
+    photoDrag.moved = true;
+    const rc = photoCv.getBoundingClientRect();
+    const p = photo.pts[photoDrag.i];
+    p.x = Math.max(0, Math.min(photoCv.width, (e.clientX - rc.left) / rc.width * photoCv.width));
+    p.y = Math.max(0, Math.min(photoCv.height, (e.clientY - rc.top) / rc.height * photoCv.height));
+    photoRender();
+  });
+  ['pointerup','pointercancel'].forEach(ev=> photoCv.addEventListener(ev, (e)=>{
+    if(photoDrag && photoDrag.id === e.pointerId){ if(photoDrag.moved) photoDragUntil = Date.now() + 350; photoDrag = null; }
+  }));
   // 位置合わせ: 1本指ドラッグ=移動 / 2本指ピンチ=大きさ
   const fitPtrs = new Map();
   const toCanvas = (dx, dy)=>{ const rc = photoCv.getBoundingClientRect(); return { x: dx / rc.width * photoCv.width, y: dy / rc.height * photoCv.height }; };
