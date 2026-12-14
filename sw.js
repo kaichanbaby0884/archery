@@ -1,4 +1,4 @@
-const CACHE_NAME = 'archery-score-v23';
+const CACHE_NAME = 'archery-score-v24';
 const ASSETS = [
   './',
   './index.html',

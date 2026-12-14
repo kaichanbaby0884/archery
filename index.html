@@ -1206,10 +1206,10 @@
     <input id="ownGlm" class="field" type="password" placeholder="GLM のキー（ブラウザから使えない場合あり）" autocomplete="off" style="margin-bottom:8px">
     <input id="ownAnthropic" class="field" type="password" placeholder="Claude のキー（有料）" autocomplete="off" style="margin-bottom:8px">
     <input id="ownDeepseek" class="field" type="password" placeholder="DeepSeek のキー（有料・文章のみ）" autocomplete="off">
-    <label class="field-label" for="aiUrlInput">AIサーバーのURL（自分のキーを入れない場合）</label>
+    <label class="field-label" for="aiUrlInput">AIサーバー（自分のキーを入れない場合は、合言葉だけ入力すればOK）</label>
     <input id="aiUrlInput" class="field" type="url" placeholder="https://….workers.dev" autocapitalize="off" autocomplete="off">
     <label class="field-label" for="aiPassInput">パスフレーズ</label>
-    <input id="aiPassInput" class="field" type="password" autocomplete="off">
+    <input id="aiPassInput" class="field" type="password" placeholder="合言葉（管理者から教えてもらったもの）" autocomplete="off">
     <div class="target-hint" style="text-align:left;margin-top:8px">写真・動画のフレーム・記録はAIサービスに送られます。サーバーの作り方は worker/README.md を見てください。</div>
     <div class="sheet-actions">
       <button class="action-btn" onclick="closeSheet('profileSheet')">閉じる</button>
@@ -3288,7 +3288,10 @@
   const CHAT_KEY = 'archery-chat';
   function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
   function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
-  function aiSettings(){ return lsGet(AI_KEY, {}); }
+  // 最初から入っているAIサーバー(合言葉だけ入力すれば使える)
+  const DEFAULT_SERVER_URL = 'https://archery-ai-proxy.threads-seiseki.workers.dev';
+  function aiSettings(){ const v = lsGet(AI_KEY, {}); return { url: (v.url || DEFAULT_SERVER_URL), pass: v.pass || '' }; }
+  const serverReady = () => { const v = aiSettings(); return !!(v.url && v.pass); };
   function $(id){ return document.getElementById(id); }
   function openSheet(id){ $(id).classList.add('show'); }
   function closeSheet(id){ $(id).classList.remove('show'); }
@@ -3298,8 +3301,8 @@
 
   async function serverPost(path, body, timeoutMs){
     const st = aiSettings();
-    if(!st.url){
-      showToast('先に「⚙️」で、自分のAPIキーかAIサーバーを設定してください');
+    if(!st.url || !st.pass){
+      showToast('先に「⚙️」で、自分のAPIキーか、サーバーの合言葉を設定してください');
       if(currentMode !== 'ai') setMode('ai');
       openProfileSheet();
       throw new Error('NOCONFIG');
@@ -3332,7 +3335,7 @@
   const keyList = v => String(v || '').split(/[\s,]+/).filter(Boolean);
   const ownKeys = () => lsGet(OWN_KEYS, {});
   const hasOwnKey = () => { const k = ownKeys(); return OWN_PROVIDERS.some(p=> keyList(k[p]).length); };
-  const aiConfigured = () => hasOwnKey() || !!aiSettings().url;
+  const aiConfigured = () => hasOwnKey() || serverReady();
   const ownCooldown = new Map();
   let ownRR = 0;
   function ownFail(name, res){
@@ -3477,7 +3480,7 @@
       try{
         return path === '/detect' ? await ownDetect(body) : await ownChat(body);
       }catch(e){
-        if(e.code === 'not_target' || !aiSettings().url) throw e;   // サーバー未設定ならそのまま失敗を伝える
+        if(e.code === 'not_target' || !serverReady()) throw e;   // サーバー未設定ならそのまま失敗を伝える
         // 自分のキーが上限・失敗のときは、サーバーに切り替える
       }
     }
@@ -4176,7 +4179,7 @@
       scrollChatBottom();
       return;
     }
-    if(!aiConfigured()){ showToast('先に「⚙️」で、自分のAPIキーかAIサーバーを設定してください'); openProfileSheet(); return; }
+    if(!aiConfigured()){ showToast('先に「⚙️」で、自分のAPIキーか、サーバーの合言葉を設定してください'); openProfileSheet(); return; }
 
     chatBusy = true; chatSendBtn.disabled = true;
     const sent = attachments; attachments = [];
