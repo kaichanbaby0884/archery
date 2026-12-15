@@ -285,7 +285,12 @@ async function gemini(env, system, messages, maxTokens, opts) {
   // モデルによって「考える」の止め方が違うので、受け付けられる指定が見つかるまで順に試す(どれも400なら指定なし)
   for (const tc of [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, null]) {
     if (res.status !== 400) break;
-    if (tc) body.generationConfig.thinkingConfig = tc; else { delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; }
+    if (tc) {
+      body.generationConfig.thinkingConfig = tc;
+    } else {
+      Reflect.deleteProperty(body.generationConfig, "thinkingConfig");
+      body.generationConfig.maxOutputTokens = maxTokens + 4096;
+    }
     res = await send();
   }
   if (res.status === 500 || res.status === 503) { await new Promise(r => setTimeout(r, 800)); res = await send(); }   // 一時的な混雑は1回だけやり直す
