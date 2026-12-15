@@ -84,7 +84,7 @@ async function diagnose(env) {
     for (const p of chain(env, task)) {
       const t0 = Date.now();
       try {
-        const text = await callProvider(p, { ...env, [KEYS[p]]: keysOf(env, p)[0] }, 0, '短く答えてください', [{ role: 'user', parts: [{ type: 'text', text: '「OK」とだけ答えてください' }] }], 20, { task: 'chat' });
+        const text = await callProvider(p, { ...env, [KEYS[p]]: keysOf(env, p)[0] }, 0, '短く答えてください', [{ role: 'user', parts: [{ type: 'text', text: '「OK」とだけ答えてください' }] }], 300, { task: 'chat' });
         out.push({ task, provider: p, ok: true, ms: Date.now() - t0, reply: String(text).slice(0, 20) });
       } catch (e) { out.push({ task, provider: p, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 160) }); }
     }
@@ -252,9 +252,9 @@ async function gemini(env, system, messages, maxTokens, opts) {
     body: JSON.stringify(body),
   }, opts.tmo);
   let res = await send();
-  if (res.status === 400) {   // このモデルが思考オフの指定を受け付けない場合は、指定なしでやり直す
-    const t = await res.clone().text().catch(() => '');
-    if (/thinking/i.test(t)) { delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; res = await send(); }
+  if (res.status === 400) {   // モデルによって受け付けない指定がある(思考オフなど): 余計な指定を外して1回だけやり直す
+    delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096;
+    res = await send();
   }
   if (res.status === 500 || res.status === 503) { await new Promise(r => setTimeout(r, 800)); res = await send(); }   // 一時的な混雑は1回だけやり直す
   if (!res.ok) throw await failure('gemini', res);
@@ -274,15 +274,20 @@ async function openaiCompat(name, url, key, model, system, messages, maxTokens, 
       ? { type: 'image_url', image_url: { url: imgMode === 'raw' ? x.data : 'data:image/jpeg;base64,' + x.data } }
       : { type: 'text', text: x.text }) };
   }));
-  const res = await fetchT(name, url, {
-    method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
-  }, tmo);
-  if (!res.ok) throw await failure(name, res);
-  const data = await res.json();
-  const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
-  if (!text) throw new HttpError('AIから返事がありませんでした', 502);
+  const once = async () => {
+    const res = await fetchT(name, url, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
+    }, tmo);
+    if (!res.ok) throw await failure(name, res);
+    const data = await res.json();
+    const m = data.choices && data.choices[0] && data.choices[0].message;
+    return (m && (m.content || '')) || '';
+  };
+  let text = await once();
+  if (!text) text = await once();   // 無料モデルは空の返事を返すことがあるので1回だけやり直す
+  if (!text) throw new HttpError(name + ' から返事がありませんでした', 502);
   return text;
 }
 
