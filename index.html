@@ -3469,15 +3469,21 @@
   }
   async function ownGemini(key, system, messages, maxTokens, json){
     const model = 'gemini-flash-latest';   // 常に最新のFlashを指す別名
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key), {
-      method:'POST', headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({
-        systemInstruction:{ parts:[{ text:system }] },
-        contents: messages.map(m=>({ role: m.role === 'assistant' ? 'model' : 'user',
-          parts: m.parts.map(x=> x.type === 'image' ? { inlineData:{ mimeType:'image/jpeg', data:x.data } } : { text:x.text }) })),
-        generationConfig:{ maxOutputTokens: maxTokens + 4096, ...(json ? { responseMimeType:'application/json' } : {}) }
-      })
-    });
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key);
+    const body = {
+      systemInstruction:{ parts:[{ text:system }] },
+      contents: messages.map(m=>({ role: m.role === 'assistant' ? 'model' : 'user',
+        parts: m.parts.map(x=> x.type === 'image' ? { inlineData:{ mimeType:'image/jpeg', data:x.data } } : { text:x.text }) })),
+      generationConfig:{ maxOutputTokens: maxTokens + 1024, temperature: json ? 0.1 : 0.7, thinkingConfig:{ thinkingBudget:0 },   // 考える時間を省いて速くする
+                         ...(json ? { responseMimeType:'application/json' } : {}) }
+    };
+    const send = ()=> fetch(url, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+    let res = await send();
+    if(res.status === 400){
+      const t = await res.clone().text().catch(()=>'');
+      if(/thinking/i.test(t)){ delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; res = await send(); }
+    }
+    if(res.status === 500 || res.status === 503){ await new Promise(r=> setTimeout(r, 800)); res = await send(); }
     if(!res.ok) throw await ownFail('gemini', res);
     const d = await res.json();
     const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
