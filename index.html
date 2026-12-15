@@ -3480,9 +3480,8 @@
     };
     const send = ()=> fetch(url, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
     let res = await send();
-    if(res.status === 400){
-      const t = await res.clone().text().catch(()=>'');
-      if(/thinking/i.test(t)){ delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; res = await send(); }
+    if(res.status === 400){   // 受け付けない指定を外して1回だけやり直す
+      delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; res = await send();
     }
     if(res.status === 500 || res.status === 503){ await new Promise(r=> setTimeout(r, 800)); res = await send(); }
     if(!res.ok) throw await ownFail('gemini', res);
