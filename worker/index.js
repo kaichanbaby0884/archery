@@ -185,7 +185,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
 }
 
 function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
-  const tmo = opts.task === 'detect' ? 25000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
+  const tmo = opts.task === 'detect' ? 35000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
   if (p === 'gemini') return gemini(env, system, messages, maxTokens, { ...opts, tmo });
   if (p === 'anthropic') return anthropic(env, system, messages, maxTokens, tmo);
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
@@ -231,7 +231,8 @@ async function fetchT(name, url, init, ms = 45000) {
 }
 
 async function gemini(env, system, messages, maxTokens, opts) {
-  const model = env.GEMINI_MODEL || 'gemini-flash-latest';   // 常に最新のFlashを指す別名
+  // 写真の読み取りは精度が大事なので、通常のFlashを使う(GEMINI_DETECT_MODELで変更可)。会話は GEMINI_MODEL(軽いモデルでも可)
+  const model = (opts.task === 'detect' ? env.GEMINI_DETECT_MODEL : env.GEMINI_MODEL) || 'gemini-flash-latest';
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
@@ -292,6 +293,8 @@ async function openaiCompat(name, url, key, model, system, messages, maxTokens, 
 }
 
 /* ---------- 写真 → 矢の位置 ---------- */
+// 座標は画像の左上を(0,0)・右下を(1000,1000)とした割合で答えさせる(AIはピクセル値より正確に答えられる)
+const COORD_NOTE = '【座標の答え方】x と y は、画像の左上を(0,0)、右下を(1000,1000)とした値(整数)で答えてください。x は左から右、y は上から下です。\n';
 async function detect(b, env) {
   if (!canSeeImages(env)) throw new HttpError('設定されているAIは画像を読めません。PROVIDERSにgeminiなど画像対応のAIを入れてください', 400);
   const { image, width, height, kind } = b;
@@ -305,25 +308,27 @@ async function detect(b, env) {
   }
 
   const system = 'あなたはアーチェリーの的を撮影した写真から、的に刺さっている矢の位置を読み取る補助ツールです。出力はJSONのみで、説明文は書かないでください。';
+  const nx = v => Math.round(v * 1000 / width), ny = v => Math.round(v * 1000 / height), nr = v => Math.round(v * 1000 / Math.max(width, height));
   const where = auto
     ? (kind === 'tri'
       ? '写っているのは縦に3つ並んだ的面(3スポット)のはずです。上から順に3つの的面それぞれについて、中心(いちばん内側の10点・X の中心)の画像座標と、点数の付く一番外側の線(6点の外側の縁)までの半径をピクセルで答えてください。写真が斜めでも、的面の見た目の中心と大きさに合わせてください。'
       : '写っている的面について、中心(いちばん内側の10点・X の中心)の画像座標と、点数の付く一番外側の線(1点の外側の縁)までの半径をピクセルで答えてください。写真が斜めでも、的面の見た目の中心と大きさに合わせてください。')
     : kind === 'tri'
-    ? `写っているのは縦に3つ並んだ的面(3スポット)で、上から順に中心は ${faces.map(f => `(${Math.round(f.x)}, ${Math.round(f.y)})`).join(' → ')}、各的面の外周の半径は約${Math.round(r)}pxです。`
-    : `的の中心は(${Math.round(faces[0].x)}, ${Math.round(faces[0].y)})、的面の一番外側の縁までの半径は約${Math.round(r)}pxです。`;
+    ? `写っているのは縦に3つ並んだ的面(3スポット)で、上から順に中心は ${faces.map(f => `(${nx(f.x)}, ${ny(f.y)})`).join(' → ')}、各的面の外周の半径は画像の長辺の約${nr(r)}/1000です(座標は1000分率)。`
+    : `的の中心は(${nx(faces[0].x)}, ${ny(faces[0].y)})、的面の一番外側の縁までの半径は画像の長辺の約${nr(r)}/1000です(座標は1000分率)。`;
   const fmt = auto
-    ? '形式: {"is_target": true または false, "faces":[{"x":数値,"y":数値,"r":数値}, ...(上から順に' + (kind === 'tri' ? '3つ' : '1つ') + ')], "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[]。的面が見つからなければ "faces":[])'
-    : '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
+    ? COORD_NOTE + '形式: {"is_target": true または false, "faces":[{"x":数値,"y":数値,"r":数値}, ...(上から順に' + (kind === 'tri' ? '3つ' : '1つ') + ')], "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[]。的面が見つからなければ "faces":[])'
+    : COORD_NOTE + '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const prompt =
     `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
     'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
-    '的が写っている場合は、的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の画像座標をピクセルで答えてください。\n' +
+    '的が写っている場合は、的紙の白い四角い枠の内側に刺さっている矢だけを対象に、各矢が的面に刺さっている点(矢のシャフトが的に入り込む付け根の位置。羽根やノック側ではない)の位置を答えてください。\n' +
+    COORD_NOTE +
     '白い枠の外・地面・的の外にある矢は数えない。穴だけで矢がないものは数えない。\n' +
     '【汚れた・傷んだ的紙について】的紙は使い込まれて、矢の穴・破れ・テープの補修・汚れ・色あせ・折れ目が多数あることがあります。次の手順で慎重に判断してください。\n' +
     ' 1. 「矢」とは、的面から手前に突き出している細長い棒(シャフト)で、色の付いた羽根(フェザー/ベーン)やノック(後端)、またはアルミ・カーボンの筒が見えるものだけです。\n' +
     ' 2. 穴・裂け目・黒ずみ・影・テープ・的紙の縁・ピン(留め具)・的の外の物は矢ではありません。数えないでください。\n' +
-    ' 3. 矢は真正面からではなく斜めに写ることが多く、シャフトが的面に入る根本の点を答えてください(羽根側の先端ではありません)。\n' +
+    ' 3. 矢は真正面からではなく斜めに写ることが多いです。シャフト(棒)は的の外側から的面に向かって伸びていて、的紙(カラーの的面)に接している側の端が「刺さっている点」です。羽根・ノックがある側の端ではありません。必ずその接点を答えてください。\n' +
     ' 4. 矢が重なっている場合は、羽根やノックの数・色・向きの違いから1本ずつに分け、同じ矢を2回数えないでください。\n' +
     ' 4b. 写真の端で一部が見切れている矢でも、的面に刺さっている点(またはその位置が推定できる場合)があれば数えてください。刺さっている点が写真の外にはみ出していて推定もできない場合だけ数えません。見切れた矢の座標は、画像の範囲内(端ぎりぎり)に収めて答えてください。\n' +
     ' 5. 迷う場合は、本数を水増しせず、見える確かな矢だけを答えて \"uncertain\": true にしてください。\n' +
@@ -339,8 +344,9 @@ async function detect(b, env) {
   let parsed;
   try { parsed = JSON.parse(text.slice(s, e + 1)); } catch { throw new HttpError('AIの結果を読み取れませんでした。もう一度試してください', 502); }
   if (parsed.is_target === false) throw new HttpError('的が写っていないようです。的全体が写る写真を撮り直してください。', 422, { code: 'not_target' });
+  const px = v => Number(v) * width / 1000, py = v => Number(v) * height / 1000;   // 割合 → ピクセル
   const arrows = (parsed.arrows || [])
-    .map(a => ({ x: Number(a.x), y: Number(a.y) }))
+    .map(a => ({ x: px(a.x), y: py(a.y) }))
     .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) &&
       a.x >= -width * 0.05 && a.y >= -height * 0.05 && a.x <= width * 1.05 && a.y <= height * 1.05)   // 端で見切れた矢は少しはみ出しても拾う
     .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)) }))
@@ -348,7 +354,7 @@ async function detect(b, env) {
   if (!auto) return { arrows, uncertain: parsed.uncertain === true };
   const maxSide = Math.max(width, height);
   const outFaces = (Array.isArray(parsed.faces) ? parsed.faces : [])
-    .map(f => ({ x: Number(f.x), y: Number(f.y), r: Number(f.r) }))
+    .map(f => ({ x: px(f.x), y: py(f.y), r: Number(f.r) * Math.max(width, height) / 1000 }))
     .filter(f => [f.x, f.y, f.r].every(Number.isFinite) && f.r > 0 && f.r <= maxSide && f.x >= -width * 0.2 && f.x <= width * 1.2 && f.y >= -height * 0.2 && f.y <= height * 1.2)
     .slice(0, 3);
   return { arrows, faces: outFaces, uncertain: parsed.uncertain === true };

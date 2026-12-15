@@ -652,6 +652,9 @@
   .photo-fit{ background:var(--card2); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
   .fit-row{ display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; margin-bottom:6px; }
   .fit-row input{ flex:1; min-width:0; height:36px; }
+  .fit-faces{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-bottom:8px; }
+  .fit-faces button{ min-height:40px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); font-size:13px; font-weight:700; }
+  .fit-faces button.active{ background:#00b8d4; border-color:#00b8d4; color:#00232b; }
   .fit-nudge{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:4px; }
   .fit-nudge button{ min-height:44px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:18px; }
   .photo-note{ font-size:12px; color:var(--sub); margin:-4px 0 10px; line-height:1.5; }
@@ -1151,7 +1154,7 @@
     <canvas id="photoCanvas" class="photo-canvas"></canvas>
     <div class="photo-fit hidden" id="photoFit">
       <label class="fit-row">大きさ <input type="range" id="fitSize" min="3" max="70" step="0.1"></label>
-      <label class="fit-row" id="fitAngRow">傾き <input type="range" id="fitAng" min="-45" max="45" step="0.5"></label>
+      <div class="fit-faces hidden" id="fitFaces"></div>
       <div class="fit-nudge" aria-label="微調整">
         <button type="button" data-n="-1,0">◀</button><button type="button" data-n="0,-1">▲</button>
         <button type="button" data-n="0,1">▼</button><button type="button" data-n="1,0">▶</button>
@@ -3674,10 +3677,11 @@
   });
 
   function photoStart(){
-    photo.step = 'fit'; photo.pts = []; photo.busy = false; photo.r = 0; photo.uncertain = false;
+    photo.step = 'fit'; photo.pts = []; photo.busy = false; photo.uncertain = false; photo.sel = 0; photo.autoFailed = false;
     const w = photo.src.width, h = photo.src.height;
-    photo.fit = photo.tri ? { cx:w/2, cy:h/2, r:Math.min(w*0.3, h*0.13), ang:0 } : { cx:w/2, cy:h/2, r:Math.min(w,h)*0.38, ang:0 };
-    if(photo.tri) photo.fit.d = photo.fit.r / 0.24;
+    // 初期の輪(自動で見つからなかったときの手動合わせ用)
+    const r0 = photo.tri ? Math.min(w * 0.3, h * 0.12) : Math.min(w, h) * 0.38;
+    photo.faces = photo.tri ? [0,1,2].map(i=>({ x:w/2, y:h/2 + (i-1) * r0 / 0.24 / 2, r:r0 })) : [{ x:w/2, y:h/2, r:r0 }];
     $('photoOverlay').classList.add('show');
     photoRender();
     photoAuto();
@@ -3687,21 +3691,10 @@
     photo.src = null; photo.full = null; photo.pts = []; photo.busy = false;   // 写真は破棄
     photoCv.width = photoCv.height = 1;
   }
-  // 3スポット用: 上の的と下の的の中心から、3つの的面の中心・半径を求める
-  function triFaces(){
-    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy;
-    return [0,0.5,1].map(t=>({ x: photo.cx + dx*t, y: photo.cy + dy*t }));
-  }
-  // 位置合わせの状態(photo.fit) → 計算用の値(中心・半径・3スポットの上下の中心)
-  function fitToPhoto(){
-    const f = photo.fit; photo.r = f.r;
-    if(!photo.tri){ photo.cx = f.cx; photo.cy = f.cy; photo.ex = f.cx + f.r; photo.ey = f.cy; return; }
-    const d = f.d || f.r / 0.24, a = f.ang * Math.PI / 180, ux = Math.sin(a), uy = Math.cos(a);
-    photo.cx = f.cx - ux*d/2; photo.cy = f.cy - uy*d/2; photo.ex = f.cx + ux*d/2; photo.ey = f.cy + uy*d/2;
-  }
+  // 的面(丸的は1つ、3スポットは上から3つ)。それぞれ中心(x,y)と、点数の付く一番外側までの半径r
+  const photoR = ()=> photo.faces.reduce((a,f)=> a + f.r, 0) / photo.faces.length;
   function photoRender(){
     const src = photo.src; if(!src) return;
-    if(photo.step === 'fit' || photo.step === 'adjust') fitToPhoto();
     const maxW = Math.min(window.innerWidth - 72, 420);
     photoCv.width = src.width; photoCv.height = src.height;
     photoCv.style.width = maxW + 'px';
@@ -3715,14 +3708,14 @@
       if(label){ g.fillStyle = '#000'; g.font = 'bold ' + (3.6*u) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y); }
     }
     if(photo.step === 'fit' || photo.step === 'adjust' || photo.step === 'review'){
-      const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
+      const faces = photo.faces;
       const fitting = photo.step === 'fit' || photo.step === 'adjust';
-      faces.forEach(f=>{
+      faces.forEach((f, fi)=>{
         // 得点リングのガイド線(写真の的の線と重ねて合わせる)
         const rings = photo.tri ? 5 : 10;
         for(let k=1;k<=rings;k++){
-          g.beginPath(); g.arc(f.x, f.y, photo.r * k / rings, 0, Math.PI*2);
-          g.lineWidth = (k === rings ? 1.1 : 0.45) * u; g.strokeStyle = k === rings ? '#00e5ff' : 'rgba(0,229,255,0.55)';
+          g.beginPath(); g.arc(f.x, f.y, f.r * k / rings, 0, Math.PI*2);
+          g.lineWidth = (k === rings ? (fitting && photo.tri && fi === photo.sel ? 1.8 : 1.1) : 0.45) * u; g.strokeStyle = k === rings ? (fitting && photo.tri && fi === photo.sel ? '#ffeb3b' : '#00e5ff') : 'rgba(0,229,255,0.55)';
           g.setLineDash(k === rings ? [] : [2*u, 2*u]); g.stroke();
         }
         g.setLineDash([]);
@@ -3741,14 +3734,13 @@
     fitBox.classList.toggle('hidden', !(isFitStep() && !photo.busy));
     $('photoAdjust').classList.toggle('hidden', !(photo.step === 'review' && !photo.busy));
     if(isFitStep()){
-      $('fitSize').value = photo.fit.r / Math.max(src.width, src.height) * 100;
-      $('fitAng').value = photo.fit.ang;
-      $('fitAngRow').classList.toggle('hidden', !photo.tri);
+      $('fitSize').value = photo.faces[photo.sel].r / Math.max(src.width, src.height) * 100;
+      renderFitFaces();
       stepEl.textContent = photo.tri
-        ? '水色の輪を3つの的に重ねてください。ドラッグで移動、2本指か「大きさ」で拡大縮小、「傾き」で回転。いちばん外側の輪が的の一番外側の線に合えばOKです。'
+        ? '水色の輪を3つの的に合わせてください。輪をドラッグで移動、2本指か「大きさ」で拡大縮小（黄色の輪が選択中。的ごとに別々に合わせられます）。いちばん外側の輪が、的の一番外側の線に合えばOKです。'
         : '水色の輪を的に重ねてください。ドラッグで移動、2本指か「大きさ」で拡大縮小。いちばん外側の輪が的の一番外側の線に合えばOKです（点線は得点リングの目安）。';
       photoGo.textContent = photo.step === 'adjust' ? '✔ この輪で決定' : '🤖 この位置で読み取る';
-      if(photo.step === 'adjust') stepEl.textContent = '水色の輪を的の一番外側の線に合わせ直してください。点数はこの輪を基準に計算します。ドラッグで移動、2本指か「大きさ」で拡大縮小' + (photo.tri ? '、「傾き」で回転' : '') + '。';
+      if(photo.step === 'adjust') stepEl.textContent = '輪が的の一番外側の線に合うように直してください。点数はこの輪を基準に計算します。ドラッグで移動、2本指か「大きさ」で拡大縮小' + (photo.tri ? '（的ごとに別々に動かせます）' : '') + '。';
       else if(photo.autoFailed) stepEl.textContent = '的を自動で見つけられませんでした。' + stepEl.textContent;
     } else if(photo.step === 'review'){
       stepEl.textContent = photo.pts.length
@@ -3757,7 +3749,7 @@
       photoGo.textContent = '的に追加 (' + photo.pts.length + ')';
       photoGo.disabled = photo.pts.length === 0;
     }
-    if(photo.busy){ photoGo.textContent = '読み取り中…'; photoGo.disabled = true; if(photo.auto) stepEl.textContent = '🤖 AIが的の位置と矢を読み取っています…（10秒ほど）'; }
+    if(photo.busy){ photoGo.textContent = '読み取り中…'; photoGo.disabled = true; if(photo.auto) stepEl.textContent = '🤖 AIが矢の位置を読み取っています…'; }
     photoReviewExtras();
   }
   // 確認画面: 密集の警告と、点数入力(足りない分はM)の設定
@@ -3804,7 +3796,15 @@
   });
   const isFitStep = ()=> photo.step === 'fit' || photo.step === 'adjust';
   // 大きさを変えるときは、3スポットの的どうしの間隔も同じ割合で変える
-  function setFitR(r){ const f = photo.fit; if(f.d) f.d *= r / f.r; f.r = r; }
+  function setFitR(r){ photo.faces[photo.sel].r = r; }
+  function renderFitFaces(){
+    const box = $('fitFaces'); box.classList.toggle('hidden', !photo.tri);
+    if(!photo.tri || box.childElementCount === photo.faces.length){
+      box.querySelectorAll('button').forEach((b,i)=> b.classList.toggle('active', i === photo.sel)); if(!photo.tri || box.childElementCount) return;
+    }
+    box.innerHTML = '';
+    ['上の的','真ん中の的','下の的'].forEach((t,i)=>{ const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.classList.toggle('active', i === photo.sel); b.addEventListener('click', ()=>{ photo.sel = i; photoRender(); }); box.appendChild(b); });
+  }
   // 確認画面: 点をドラッグして位置を直す
   let photoDragUntil = 0, photoDrag = null;
   photoCv.addEventListener('pointerdown', (e)=>{
@@ -3835,32 +3835,37 @@
   photoCv.addEventListener('pointerdown', (e)=>{
     if(!isFitStep() || photo.busy) return;
     photoCv.setPointerCapture(e.pointerId);
+    if(photo.tri && fitPtrs.size === 0){   // 触った場所にいちばん近い的を選ぶ
+      const rc = photoCv.getBoundingClientRect(), px = (e.clientX - rc.left) / rc.width * photoCv.width, py = (e.clientY - rc.top) / rc.height * photoCv.height;
+      let best = photo.sel, bd = Infinity;
+      photo.faces.forEach((f, i)=>{ const d = Math.hypot(px - f.x, py - f.y) / f.r; if(d < bd){ bd = d; best = i; } });
+      photo.sel = best; photoRender();
+    }
     fitPtrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
     e.preventDefault();
   });
   photoCv.addEventListener('pointermove', (e)=>{
     if(!isFitStep() || !fitPtrs.has(e.pointerId)) return;
     const prev = fitPtrs.get(e.pointerId);
-    const f = photo.fit, maxSide = Math.max(photo.src.width, photo.src.height);
+    const f = photo.faces[photo.sel], maxSide = Math.max(photo.src.width, photo.src.height);
     if(fitPtrs.size === 1){
       const d = toCanvas(e.clientX - prev.x, e.clientY - prev.y);
-      f.cx += d.x; f.cy += d.y;
+      f.x += d.x; f.y += d.y;
     } else if(fitPtrs.size === 2){
       const other = [...fitPtrs.entries()].find(([id])=> id !== e.pointerId)[1];
       const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
       if(d0 > 10) setFitR(Math.min(maxSide * 0.7, Math.max(maxSide * 0.03, f.r * d1 / d0)));
       const m = toCanvas((e.clientX - prev.x) / 2, (e.clientY - prev.y) / 2);
-      f.cx += m.x; f.cy += m.y;
+      f.x += m.x; f.y += m.y;
     }
     fitPtrs.set(e.pointerId, { x:e.clientX, y:e.clientY });
     photoRender();
   });
   ['pointerup','pointercancel'].forEach(ev=> photoCv.addEventListener(ev, (e)=>{ fitPtrs.delete(e.pointerId); }));
   $('fitSize').addEventListener('input', ()=>{ setFitR(+$('fitSize').value / 100 * Math.max(photo.src.width, photo.src.height)); photoRender(); });
-  $('fitAng').addEventListener('input', ()=>{ photo.fit.ang = +$('fitAng').value; photoRender(); });
   document.querySelectorAll('#photoFit .fit-nudge button').forEach(b=> b.addEventListener('click', ()=>{
     const [dx, dy] = b.dataset.n.split(',').map(Number), step = photo.src.width * 0.004;
-    photo.fit.cx += dx * step; photo.fit.cy += dy * step; photoRender();
+    const f = photo.faces[photo.sel]; f.x += dx * step; f.y += dy * step; photoRender();
   }));
   $('photoAdjust').addEventListener('click', ()=>{ photo.step = 'adjust'; photoRender(); });
   photoRedo.addEventListener('click', ()=>{ photo.autoFailed = false; photo.step = 'fit'; photo.pts = []; photo.uncertain = false; photoRender(); });   // 輪の位置を調整し直す
@@ -3868,15 +3873,10 @@
 
   // 写真上の点 → 的面の中の位置(半径=1の単位)。3スポットは一番近い的面を基準にする
   function photoLocal(p){
-    if(!photo.tri) return { fx:(p.x - photo.cx) / photo.r, fy:(p.y - photo.cy) / photo.r, k:0 };
-    const dx = photo.ex - photo.cx, dy = photo.ey - photo.cy, d = Math.hypot(dx, dy);
-    const ux = dx / d, uy = dy / d, vx = uy, vy = -ux;      // 上→下 / 右 の単位ベクトル
-    const unit = d / 400;                                   // 1単位(的の高さ=600単位)あたりのpx
-    const mx = (photo.cx + photo.ex) / 2, my = (photo.cy + photo.ey) / 2;
-    const along = 300 + ((p.x - mx) * ux + (p.y - my) * uy) / unit;   // 0〜600
-    const across = ((p.x - mx) * vx + (p.y - my) * vy) / unit;
-    const k = Math.min(2, Math.max(0, Math.round((along - 100) / 200)));
-    return { fx: across / 96, fy: (along - (100 + 200*k)) / 96, k };
+    let k = 0, bd = Infinity;
+    photo.faces.forEach((f, i)=>{ const d = Math.hypot(p.x - f.x, p.y - f.y) / f.r; if(d < bd){ bd = d; k = i; } });
+    const f = photo.faces[k];
+    return { fx:(p.x - f.x) / f.r, fy:(p.y - f.y) / f.r, k };
   }
   // 点数(的の外・白枠の中の的外は M)
   function photoScoreOf(p){
@@ -3898,10 +3898,9 @@
   }
   // 読み取り用: 的の周りだけを切り出して(解像度を稼ぐ)送る
   function photoCrop(){
-    const faces = photo.tri ? triFaces() : [{x:photo.cx, y:photo.cy}];
-    const m = photo.r * 1.25;
-    const x0 = Math.max(0, Math.min(...faces.map(f=>f.x)) - m), x1 = Math.min(photo.src.width,  Math.max(...faces.map(f=>f.x)) + m);
-    const y0 = Math.max(0, Math.min(...faces.map(f=>f.y)) - m), y1 = Math.min(photo.src.height, Math.max(...faces.map(f=>f.y)) + m);
+    const faces = photo.faces, m = Math.max(...faces.map(f=>f.r)) * 1.4;
+    const x0 = Math.max(0, Math.min(...faces.map(f=>f.x - f.r)) - m * 0.4), x1 = Math.min(photo.src.width,  Math.max(...faces.map(f=>f.x + f.r)) + m * 0.4);
+    const y0 = Math.max(0, Math.min(...faces.map(f=>f.y - f.r)) - m * 0.4), y1 = Math.min(photo.src.height, Math.max(...faces.map(f=>f.y + f.r)) + m * 0.4);
     const sf = photo.full.width / photo.src.width;           // 表示用→高解像度
     const w = (x1 - x0) * sf, h = (y1 - y0) * sf;
     const k = Math.min(1, 1280 / Math.max(w, h));
@@ -3909,51 +3908,88 @@
     c.width = Math.round(w * k); c.height = Math.round(h * k);
     c.getContext('2d').drawImage(photo.full, x0*sf, y0*sf, w, h, 0, 0, c.width, c.height);
     const f = sf * k;                                        // 表示用座標 → 切り出し画像の座標
-    return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photo.r * f };
+    return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photoR() * f };
   }
-  // 写真を撮ったらすぐ、AIに「的の位置」と「矢の位置」を一度に読ませる(輪を手で合わせなくてよい)
-  async function photoAuto(){
-    photo.auto = true; photo.autoFailed = false; photo.busy = true; photoRender();
-    try{
-      const w = photo.src.width, h = photo.src.height;
-      const b64 = photo.src.toDataURL('image/jpeg', 0.82).split(',')[1];
-      const r = await aiPost('/detect', { auto:true, kind: photo.tri ? 'tri' : 'round', image:b64, width:w, height:h, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
-      const fs = (r.faces || []).filter(f=> Number.isFinite(f.x) && Number.isFinite(f.y) && f.r > 0).sort((a,b)=> a.y - b.y);
-      const maxSide = Math.max(w, h);
-      let ok = false;
-      if(!photo.tri && fs.length >= 1){
-        const f = fs[0];
-        if(f.r > maxSide * 0.03 && f.r < maxSide * 0.8){ photo.fit = { cx:f.x, cy:f.y, r:f.r, ang:0 }; ok = true; }
-      } else if(photo.tri && fs.length >= 3){
-        const t = fs[0], bt = fs[fs.length - 1], d = Math.hypot(bt.x - t.x, bt.y - t.y);
-        const r = fs.reduce((a,f)=> a + f.r, 0) / fs.length;
-        if(d > maxSide * 0.1 && r > maxSide * 0.02){
-          photo.fit = { cx:(t.x + bt.x) / 2, cy:(t.y + bt.y) / 2, r, d, ang: Math.atan2(bt.x - t.x, bt.y - t.y) * 180 / Math.PI };
-          ok = true;
+  // 黄色(10・9点)の円を探して、的の中心と大きさを求める(AIを使わないので一瞬)。
+  // 的ごとに別々に求めるので、写真が歪んでいても的ごとに合う
+  function findFaces(){
+    const src = photo.src, sc = 360 / Math.max(src.width, src.height);
+    const w = Math.max(1, Math.round(src.width * sc)), h = Math.max(1, Math.round(src.height * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently:true }); g.drawImage(src, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h);
+    for(let i=0, n=w*h; i<n; i++){
+      const r = d[i*4]/255, gg = d[i*4+1]/255, b = d[i*4+2]/255;
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), df = mx - mn;
+      if(mx < 0.6 || df / mx < 0.5) continue;
+      let hue = mx === r ? ((gg - b) / df) % 6 : mx === gg ? (b - r) / df + 2 : (r - gg) / df + 4;
+      hue *= 60; if(hue < 0) hue += 360;
+      if(hue >= 42 && hue <= 70) mask[i] = 1;
+    }
+    // 矢の軸や線で分かれた黄色をつなげる(1ピクセルふくらませる)
+    const m0 = mask.slice();
+    for(let y=1; y<h-1; y++) for(let x=1; x<w-1; x++){
+      const i = y * w + x; if(m0[i]) continue;
+      if(m0[i-1] || m0[i+1] || m0[i-w] || m0[i+w] || m0[i-w-1] || m0[i-w+1] || m0[i+w-1] || m0[i+w+1]) mask[i] = 1;
+    }
+    // つながった黄色の塊を集める
+    const seen = new Uint8Array(w * h), blobs = [];
+    for(let i=0; i<w*h; i++){
+      if(!mask[i] || seen[i]) continue;
+      const st = [i]; seen[i] = 1; let area = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+      while(st.length){
+        const q = st.pop(), x = q % w, y = (q / w) | 0; area++;
+        if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+        for(const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+          const nx = x + dx, ny = y + dy; if(nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const ni = ny * w + nx; if(mask[ni] && !seen[ni]){ seen[ni] = 1; st.push(ni); }
         }
       }
-      if(ok){
-        fitToPhoto();
-        photo.pts = (r.arrows || []).map(a=>({ x:a.x, y:a.y }));
-        photo.uncertain = !!r.uncertain;
-        photo.step = 'review';
-      } else {
-        photo.autoFailed = true; photo.step = 'fit';   // 的が見つからなければ、従来どおり手で輪を合わせる
-      }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if(area < w * h * 0.0008 || bw / bh > 1.6 || bh / bw > 1.6 || area / (bw * bh) < 0.45) continue;   // 小さすぎる・細長い・いびつなもの(畳など)は的ではない
+      blobs.push({ area, cx:(x0 + x1 + 1) / 2, cy:(y0 + y1 + 1) / 2, rr:Math.max(1, (bw + bh) / 4 - 1) });
+    }
+    blobs.sort((a, b)=> b.area - a.area);
+    const need = photo.tri ? 3 : 1, top = blobs.slice(0, need);
+    if(top.length < need) return null;
+    if(photo.tri && top[2].area < top[0].area * 0.25) return null;            // 大きさがそろっていなければ別物
+    const k = photo.tri ? 0.4 : 0.2;                                           // 黄色の半径 ÷ 的面の半径
+    return top.map(b=>({ x:b.cx / sc, y:b.cy / sc, r:b.rr / sc / k })).sort((a, b)=> a.y - b.y);
+  }
+  // 写真を選んだらすぐ、黄色い中心から的の位置を求めて(一瞬)、矢の位置だけをAIに読ませる
+  async function photoAuto(){
+    let faces = null;
+    try{ faces = findFaces(); }catch(e){}
+    if(!faces){ photo.autoFailed = true; photoRender(); return; }   // 見つからなければ、手で輪を合わせる
+    photo.faces = faces; photo.sel = 0;
+    await runDetect();
+  }
+  async function runDetect(){
+    photo.auto = true; photo.busy = true; photoRender();
+    try{
+      const cr = photoCrop();
+      const b64 = cr.canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
+      const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
+                                          faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
+      if(!photo.src) return;
+      photo.pts = (r.arrows || []).map(a=>({ x: cr.x0 + a.x / cr.f, y: cr.y0 + a.y / cr.f }));
+      photo.uncertain = !!r.uncertain;
+      photo.step = 'review';
     }catch(e){
       if(!photo.src) return;
-      photo.autoFailed = true; photo.step = 'fit';
-      if(e.code === 'busy') showToast('⏳ いまはAIが使えません（無料枠の上限）。輪を合わせて、矢は手動でタップしてください');
-      else if(e.code === 'not_target') showToast('的が写っていないようです。撮り直してください');
-      else aiErrorToast(e);
+      if(e.code === 'busy'){
+        // AIが使えないときは、手動で矢の位置をタップして続けられる
+        photo.pts = []; photo.uncertain = false; photo.step = 'review';
+        showToast('⏳ いまはAIが使えません（無料枠の上限）。矢の位置を写真から手動でタップしてください');
+      } else if(e.code === 'not_target'){ photo.step = 'fit'; showToast('的が写っていないようです。撮り直してください'); }
+      else { photo.step = 'fit'; aiErrorToast(e); }
     }
     photo.auto = false; photo.busy = false;
     if(photo.src) photoRender();
   }
   photoGo.addEventListener('click', async ()=>{
-    if(photo.step === 'adjust'){ fitToPhoto(); photo.step = 'review'; photoRender(); return; }
+    if(photo.step === 'adjust'){ photo.step = 'review'; photoRender(); return; }
     if(photo.step === 'fit'){
-      fitToPhoto();
       photo.busy = true; photoRender();
       try{
         const cr = photoCrop();
