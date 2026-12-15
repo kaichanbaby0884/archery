@@ -3725,7 +3725,14 @@
         }
       });
     }
-    if(photo.step === 'review') photo.pts.forEach((p, i)=> dot(p.x, p.y, '#ff5a1f', String(i+1)));
+    if(photo.step === 'review') photo.pts.forEach((p, i)=>{
+      if(p.alt){   // もう一方の候補(羽根側)を点線と白抜きの丸で見せる。タップするとそちらに切り替わる
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.alt.x, p.alt.y); g.setLineDash([2*u, 2*u]); g.lineWidth = 0.8*u; g.strokeStyle = '#ffeb3b'; g.stroke(); g.setLineDash([]);
+        g.beginPath(); g.arc(p.alt.x, p.alt.y, 3.2*u, 0, Math.PI*2); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill(); g.lineWidth = 0.9*u; g.strokeStyle = '#ff5a1f'; g.stroke();
+        g.fillStyle = '#ff5a1f'; g.font = 'bold ' + (3.4*u) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i+1), p.alt.x, p.alt.y);
+      }
+      dot(p.x, p.y, '#ff5a1f', String(i+1));
+    });
     const stepEl = $('photoStep');
     photoRedo.disabled = photo.busy;
     photoGo.disabled = false;
@@ -3755,7 +3762,11 @@
   // 確認画面: 密集の警告と、点数入力(足りない分はM)の設定
   function photoReviewExtras(){
     const review = photo.step === 'review' && !photo.busy;
-    $('photoWarn').classList.toggle('hidden', !(review && photo.uncertain));
+    const nAlt = photo.pts.filter(p=> p.alt).length;
+    $('photoWarn').textContent = (photo.uncertain ? '⚠ 矢が密集・重なっている可能性があります。写真を見て、点を足したり消したりして確認してください。' : '') +
+      (nAlt ? (photo.uncertain ? '\n' : '') + '⚠ 先端が的の外で、羽根側だけが的の中にある矢が ' + nAlt + ' 本あります（的の外に刺さって羽根が重なって見えている場合と、AIの取り違えの場合があります）。黄色の点線の先の白い丸をタップすると、そちらの位置に切り替わります。' : '');
+    $('photoWarn').style.whiteSpace = 'pre-line';
+    $('photoWarn').classList.toggle('hidden', !(review && (photo.uncertain || nAlt)));
     const box = $('photoScoreBox');
     const t = PHOTO_TARGETS[photo.mode];
     const canScore = review && t && t.arrows().length === 0;
@@ -3790,6 +3801,8 @@
     const y = (e.clientY - rect.top) / rect.height * photoCv.height;
     if(Date.now() < photoDragUntil) return;   // ドラッグ直後のタップは無視
     const hit = photoCv.width * 0.04;
+    const ai = photo.pts.findIndex(p => p.alt && Math.hypot(p.alt.x - x, p.alt.y - y) < hit);
+    if(ai >= 0){ const p = photo.pts[ai], t = { x:p.x, y:p.y }; p.x = p.alt.x; p.y = p.alt.y; p.alt = t; photoRender(); return; }   // 先端⇄羽根側を入れ替え
     const idx = photo.pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < hit);
     if(idx >= 0) photo.pts.splice(idx, 1); else photo.pts.push({x, y});
     photoRender();
@@ -3821,7 +3834,7 @@
     if(!photoDrag.moved && Math.hypot(e.clientX - photoDrag.sx, e.clientY - photoDrag.sy) < 6) return;
     photoDrag.moved = true;
     const rc = photoCv.getBoundingClientRect();
-    const p = photo.pts[photoDrag.i];
+    const p = photo.pts[photoDrag.i]; p.alt = null;   // 自分で動かしたら候補は消す
     p.x = Math.max(0, Math.min(photoCv.width, (e.clientX - rc.left) / rc.width * photoCv.width));
     p.y = Math.max(0, Math.min(photoCv.height, (e.clientY - rc.top) / rc.height * photoCv.height));
     photoRender();
@@ -3910,15 +3923,17 @@
     const f = sf * k;                                        // 表示用座標 → 切り出し画像の座標
     return { canvas:c, x0, y0, f, faces: faces.map(q=>({ x:(q.x - x0)*f, y:(q.y - y0)*f })), r: photoR() * f };
   }
-  // AIが答えた矢の「先端」と「羽根側の端」から、的に刺さっている点を決める。
-  // 先端が的の外に出ていて、反対の端のほうが的の中にあるときは、先端と羽根側を取り違えているので入れ替える
+  // AIが答えた矢の「先端」を刺さっている点にする。
+  // ただし、先端が的の外で羽根側の端だけが的の中にあるときは、「的の外に刺さった矢の羽根が的に重なって写っている」場合と
+  // 「AIが先端と羽根側を取り違えた」場合の区別が写真からはつかないので、先端を採用したうえで、もう一方の候補(alt)も見せて選べるようにする
   function arrowPoint(a, cr){
-    let x = a.x, y = a.y;
+    const pt = (x, y)=> ({ x: cr.x0 + x / cr.f, y: cr.y0 + y / cr.f });
+    const out = pt(a.x, a.y);
     if(Number.isFinite(a.tx) && Number.isFinite(a.ty)){
       const dist = (px, py)=> Math.min(...cr.faces.map(f=> Math.hypot(px - f.x, py - f.y) / cr.r));
-      if(dist(a.x, a.y) > 1.15 && dist(a.tx, a.ty) <= 1.05){ x = a.tx; y = a.ty; }
+      if(dist(a.x, a.y) > 1.15 && dist(a.tx, a.ty) <= 1.05) out.alt = pt(a.tx, a.ty);
     }
-    return { x: cr.x0 + x / cr.f, y: cr.y0 + y / cr.f };
+    return out;
   }
   // 黄色(10・9点)の円を探して、的の中心と大きさを求める(AIを使わないので一瞬)。
   // 的ごとに別々に求めるので、写真が歪んでいても的ごとに合う
