@@ -125,7 +125,7 @@
     gap:8px; margin-bottom:8px;
   }
   h1{
-    font-size:17px;
+    font-size:15px; white-space:nowrap;
     margin:0;
     font-weight:800;
     letter-spacing:.5px;
@@ -660,8 +660,11 @@
   .ai-input{ min-height:48px !important; height:48px; margin-bottom:8px; resize:none !important; }
 
   /* ---- AIタブ(チャット) ---- */
-  .mode-switch.six{ grid-template-columns:repeat(6,1fr); gap:2px; }
-  .mode-switch.six .mode-btn{ font-size:11.5px; padding:8px 0; letter-spacing:-0.2px; }
+  .mode-switch.four{ grid-template-columns:repeat(4,1fr); gap:2px; }
+  .mode-switch.four .mode-btn{ font-size:13px; padding:8px 0; }
+  .sub-switch{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:8px; }
+  .sub-btn{ min-height:40px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--sub); font-size:13px; font-weight:700; line-height:1.2; padding:4px 2px; }
+  .sub-btn.active{ background:var(--primary); border-color:var(--primary); color:var(--primary-text); }
   .ai-bar{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }
   .ai-chip{
     flex:1; min-width:0; min-height:48px; text-align:left;
@@ -759,14 +762,13 @@
       <div class="save-status" id="saveStatus" role="status" aria-live="polite"></div>
       <button class="theme-btn" id="themeBtn" onclick="cycleTheme()" aria-label="表示の設定（自動・ライト・ダーク）">🌓</button>
     </div>
-    <div class="mode-switch six" role="tablist" aria-label="記録モード">
-      <button class="mode-btn" id="modeBtn6" role="tab" onclick="setMode('6')">6本<br>ずつ</button>
-      <button class="mode-btn" id="modeBtn36" role="tab" onclick="setMode('36')">36本<br>(6立)</button>
-      <button class="mode-btn" id="modeBtn72" role="tab" onclick="setMode('72')">72本<br>前後半</button>
-      <button class="mode-btn" id="modeBtnIn" role="tab" onclick="setMode('indoor')">インドア<br>60本</button>
+    <div class="mode-switch four" role="tablist" aria-label="記録モード">
+      <button class="mode-btn" id="modeBtnOut" role="tab" onclick="setMode(lastOutdoor)">🏹 屋外</button>
+      <button class="mode-btn" id="modeBtnIn" role="tab" onclick="setMode('indoor')">🏠 インドア</button>
       <button class="mode-btn" id="modeBtnCount" role="tab" onclick="setMode('count')">本数<br>カウント</button>
       <button class="mode-btn" id="modeBtnAI" role="tab" onclick="setMode('ai')">🤖AI<br>コーチ</button>
     </div>
+    <div class="sub-switch hidden" id="subSwitch" role="tablist" aria-label="ラウンドの長さ"></div>
     <div class="mode-caption" id="modeCaption"></div>
   </header>
 
@@ -1015,7 +1017,7 @@
       </div>
     </div>
 
-    <div class="stats two">
+    <div class="stats two" id="halfStatsIn">
       <div class="stat-card">
         <div class="stat-label">前半合計(1〜30本)</div>
         <div class="stat-value" id="firstHalfScoreIn">0</div>
@@ -1065,7 +1067,7 @@
     <div class="section-title">今ラウンドの記録(各立ごと)</div>
     <div id="currentEndsIn"></div>
 
-    <div class="section-title">📚 過去のラウンド(インドア60射)</div>
+    <div class="section-title">📚 過去のラウンド(インドア)</div>
     <div id="pastRoundsListIn">
       <span class="empty-msg">まだ過去のラウンドはありません</span>
     </div>
@@ -1181,7 +1183,7 @@
       <option value="6">6本ずつ</option>
       <option value="36">36本(6立)</option>
       <option value="72">72本(前半/後半)</option>
-      <option value="indoor">インドア18m・60本</option>
+      <option value="indoor">インドア18m</option>
     </select>
     <label class="field-label" for="dsRange">いつのデータ</label>
     <select class="field" id="dsRange">
@@ -1601,13 +1603,36 @@
     '6':'6本ずつ：6本を1セットで記録します',
     '36':'36本(6立)：6本×6立のラウンド',
     '72':'72本：前半36本＋後半36本のラウンド',
-    'indoor':'インドア 18m・60本：3本×20立（3スポット）',
+    'indoor':'インドア 18m（3スポット）',
     'count':'本数カウント：点数なしで打った本数だけ数えます',
     'ai':'AIコーチ：記録や射形の動画を見てアドバイスします'
   };
   const MODE_KEY = 'archery-last-mode';
+  const OUTDOOR_SUBS = [['6','1エンド','6本'], ['36','36本','6エンド'], ['72','72本','12エンド']];
+  const INDOOR_SUBS = [[1,'1エンド','3本'], [10,'10エンド','30本'], [20,'20エンド','60本']];
+  let lastOutdoor = '6';
+  try{ const m = localStorage.getItem('archery-last-mode'); if(m === '6' || m === '36' || m === '72') lastOutdoor = m; }catch(e){}
+  const isOutdoor = m => m === '6' || m === '36' || m === '72';
+  function renderSubSwitch(){
+    const box = document.getElementById('subSwitch');
+    let items = null, cur = null, fn = null;
+    if(isOutdoor(currentMode)){ items = OUTDOOR_SUBS; cur = currentMode; fn = v=> setMode(v); }
+    else if(currentMode === 'indoor'){ items = INDOOR_SUBS; cur = limIn(); fn = v=> setLimitIn(v); }
+    box.classList.toggle('hidden', !items);
+    box.innerHTML = '';
+    if(!items) return;
+    items.forEach(([v, a, b])=>{
+      const btn = document.createElement('button');
+      btn.className = 'sub-btn' + (v === cur ? ' active' : '');
+      btn.setAttribute('role', 'tab'); btn.setAttribute('aria-selected', v === cur ? 'true' : 'false');
+      btn.innerHTML = a + '<br><small>' + b + '</small>';
+      btn.addEventListener('click', ()=> fn(v));
+      box.appendChild(btn);
+    });
+  }
   function setMode(mode){
     currentMode = mode;
+    if(isOutdoor(mode)) lastOutdoor = mode;
     document.getElementById('mode6Wrap').classList.toggle('hidden', mode !== '6');
     document.getElementById('mode36Wrap').classList.toggle('hidden', mode !== '36');
     document.getElementById('mode72Wrap').classList.toggle('hidden', mode !== '72');
@@ -1616,15 +1641,21 @@
     document.getElementById('modeAIWrap').classList.toggle('hidden', mode !== 'ai');
     document.getElementById('globalData').classList.toggle('hidden', mode === 'ai');
     document.body.classList.toggle('ai-mode', mode === 'ai');
-    const ids = {'6':'modeBtn6','36':'modeBtn36','72':'modeBtn72','indoor':'modeBtnIn','count':'modeBtnCount','ai':'modeBtnAI'};
+    const tab = isOutdoor(mode) ? 'out' : mode;
+    const ids = {'out':'modeBtnOut','indoor':'modeBtnIn','count':'modeBtnCount','ai':'modeBtnAI'};
     Object.keys(ids).forEach(k=>{
       const el = document.getElementById(ids[k]);
-      el.classList.toggle('active', mode === k);
-      el.setAttribute('aria-selected', mode === k ? 'true' : 'false');
+      el.classList.toggle('active', tab === k);
+      el.setAttribute('aria-selected', tab === k ? 'true' : 'false');
     });
-    document.getElementById('modeCaption').textContent = MODE_CAPTIONS[mode] || '';
+    renderSubSwitch();
+    updateCaption();
     try{ localStorage.setItem(MODE_KEY, mode); }catch(e){}
     window.scrollTo(0, 0);
+  }
+  function updateCaption(){
+    const cap = currentMode === 'indoor' ? ('インドア 18m・' + (limIn()*3) + '本：3本×' + limIn() + '立（3スポット）') : MODE_CAPTIONS[currentMode];
+    document.getElementById('modeCaption').textContent = cap || '';
   }
 
   /* ============================================================
@@ -2680,8 +2711,22 @@
     buttonGridIn.appendChild(btn);
   });
 
-  function newRoundIn(distance, spot){
-    return { startedAt: nowLabel(), distance: '18m', spot: true, ends: [[]], endMarks: [[]], endMemos: [''] };
+  function newRoundIn(distance, spot, limit){
+    return { startedAt: nowLabel(), distance: '18m', spot: true, limit: limit || 20, ends: [[]], endMarks: [[]], endMemos: [''] };
+  }
+  // このラウンドの長さ(立の数): 1 / 10 / 20
+  const limIn = () => (currentIn && currentIn.limit) || 20;
+  const limOf = r => (r && r.limit) || 20;
+  const endLabelIn = (i, lim)=> lim === 20 ? ((i<10?'前半':'後半') + ((i%10)+1) + '立目') : ((i+1) + '立目');
+  async function setLimitIn(n){
+    if(n === limIn()) return;
+    if(currentIn.ends.length > n){
+      showToast('いま' + currentIn.ends.length + '立目まで進んでいるので、' + n + 'エンドには変えられません。先にラウンドを保存するか消してください。');
+      return;
+    }
+    currentIn.limit = n;
+    renderIn(); renderSubSwitch(); updateCaption();
+    await saveDataIn();
   }
 
   async function loadDataIn(){
@@ -2692,6 +2737,7 @@
         pastRoundsIn = parsed.pastRounds || [];
         currentIn = parsed.current || newRoundIn();
         currentIn.spot = true;
+        if(!currentIn.limit) currentIn.limit = 20;
         if(!currentIn.endMarks) currentIn.endMarks = currentIn.ends.map(()=>[]);
         if(!currentIn.endMemos) currentIn.endMemos = currentIn.ends.map(()=>'');
       } else {
@@ -2703,6 +2749,7 @@
       currentIn = newRoundIn();
     }
     renderIn();
+    if(currentMode === 'indoor'){ renderSubSwitch(); updateCaption(); }
   }
 
   async function saveDataIn(){
@@ -2786,7 +2833,7 @@
       showToast('この立はまだ' + arrows.length + '/' + ARROWS_PER_ENDIn + '本です。3本入れてから進んでください。');
       return;
     }
-    if(currentEndIndexIn() < ENDS_PER_ROUNDIn - 1){
+    if(currentEndIndexIn() < limIn() - 1){
       currentIn.ends.push([]);
       currentIn.endMarks.push([]);
       currentIn.endMemos.push('');
@@ -2800,10 +2847,10 @@
   async function finishRoundIn(){
     currentIn.endedAt = nowLabel();
     pastRoundsIn.unshift(currentIn);
-    currentIn = newRoundIn('18m', currentIn.spot);
+    currentIn = newRoundIn('18m', currentIn.spot, currentIn.limit);
     renderIn();
     await saveDataIn();
-    showToast('🏁 インドア60射のラウンドを保存しました！');
+    showToast('🏁 インドア' + (limOf(pastRoundsIn[0])*3) + '本のラウンドを保存しました！');
   }
 
   async function resetCurrentRoundIn(){
@@ -2812,9 +2859,9 @@
       showToast('今ラウンドの記録はまだ0本です。');
       return;
     }
-    const ok = await showConfirm('今ラウンド(進行中のインドア60射)を全部消しますか？\n保存済みの過去ラウンドは消えません。', '全部消す');
+    const ok = await showConfirm('今ラウンド(進行中のインドア' + (limIn()*3) + '本)を全部消しますか？\n保存済みの過去ラウンドは消えません。', '全部消す');
     if(!ok) return;
-    currentIn = newRoundIn('18m', currentIn.spot);
+    currentIn = newRoundIn('18m', currentIn.spot, currentIn.limit);
     renderIn();
     await saveDataIn();
   }
@@ -2828,7 +2875,7 @@
   }
 
   async function deletePastRoundIn(idx){
-    const ok = await showConfirm('このインドア60射のラウンドをまとめて削除しますか？\nこの操作は取り消せません。', '削除する');
+    const ok = await showConfirm('このインドアのラウンドをまとめて削除しますか？\nこの操作は取り消せません。', '削除する');
     if(!ok) return;
     pastRoundsIn.splice(idx, 1);
     renderIn();
@@ -2840,20 +2887,21 @@
     const allArrows = flatten36(currentIn.ends);
     const s = summarize(allArrows);
     document.getElementById('totalScoreIn').textContent = s.total;
-    document.getElementById('arrowCountIn').textContent = s.count + ' / 60';
+    document.getElementById('arrowCountIn').textContent = s.count + ' / ' + (limIn()*3);
     document.getElementById('xCountIn').textContent = s.xCount;
     document.getElementById('avgScoreIn').textContent = s.avg.toFixed(2);
     document.getElementById('bestScoreIn').textContent = s.best === null ? '-' : s.best;
 
     const firstHalfArrows = flatten36(currentIn.ends.slice(0,10));
     const secondHalfArrows = flatten36(currentIn.ends.slice(10,20));
+    document.getElementById('halfStatsIn').classList.toggle('hidden', limIn() !== 20);
     document.getElementById('firstHalfScoreIn').textContent = summarize(firstHalfArrows).total;
     document.getElementById('secondHalfScoreIn').textContent = summarize(secondHalfArrows).total;
 
 
     const dotsEl = document.getElementById('endDotsIn');
     dotsEl.innerHTML = '';
-    for(let i=0;i<ENDS_PER_ROUNDIn;i++){
+    for(let i=0;i<limIn();i++){
       const dot = document.createElement('div');
       dot.className = 'end-dot';
       if(i < currentEndIndexIn()) dot.classList.add('done');
@@ -2866,9 +2914,14 @@
     const curIdxIn = currentEndIndexIn();
     const halfNameIn = curIdxIn < 10 ? '前半' : '後半';
     const endInHalfIn = (curIdxIn % 10) + 1;
-    document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<10 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
-    document.getElementById('endCountTextIn').textContent =
-      halfNameIn + ' ' + endInHalfIn + '立目（通算' + (curIdxIn+1) + '立目）：' + activeArrows.length + ' / ' + ARROWS_PER_ENDIn + ' 本';
+    if(limIn() === 20){
+      document.getElementById('halfLabelIn').textContent = halfNameIn + '（' + (curIdxIn<10 ? '1〜10立目' : '11〜20立目') + '）の進み具合';
+      document.getElementById('endCountTextIn').textContent =
+        halfNameIn + ' ' + endInHalfIn + '立目（通算' + (curIdxIn+1) + '立目）：' + activeArrows.length + ' / ' + ARROWS_PER_ENDIn + ' 本';
+    } else {
+      document.getElementById('halfLabelIn').textContent = limIn() + 'エンド（' + (limIn()*3) + '本）の進み具合';
+      document.getElementById('endCountTextIn').textContent = (curIdxIn+1) + '立目（全' + limIn() + '立）：' + activeArrows.length + ' / ' + ARROWS_PER_ENDIn + ' 本';
+    }
 
     const endFull = activeArrows.length >= ARROWS_PER_ENDIn;
     buttonGridIn.querySelectorAll('.score-btn').forEach(btn=>{
@@ -2883,8 +2936,8 @@
 
     const nextBtn = document.getElementById('nextEndBtnIn');
     nextBtn.disabled = !endFull;
-    nextBtn.textContent = (currentEndIndexIn() === ENDS_PER_ROUNDIn - 1)
-      ? '🏁 ラウンドを保存する(60本目)'
+    nextBtn.textContent = (currentEndIndexIn() === limIn() - 1)
+      ? '🏁 ラウンドを保存する(' + (limIn()*3) + '本目)'
       : '次の立へ ▶ (' + (currentEndIndexIn()+2) + '立目)';
 
     const endsEl = document.getElementById('currentEndsIn');
@@ -2895,7 +2948,7 @@
       block.className = 'end-block';
       const head = document.createElement('div');
       head.className = 'end-block-head';
-      head.innerHTML = `<span><b>${endIdx<10?'前半':'後半'}${(endIdx%10)+1}立目</b></span><span>${es.count}/${ARROWS_PER_ENDIn}本・${es.total}点</span>`;
+      head.innerHTML = `<span><b>${endLabelIn(endIdx, limIn())}</b></span><span>${es.count}/${ARROWS_PER_ENDIn}本・${es.total}点</span>`;
       block.appendChild(head);
       const chipsWrap = document.createElement('div');
       chipsWrap.className = 'history';
@@ -2924,6 +2977,7 @@
       pastRoundsIn.forEach((round, roundIdx)=>{
         const allR = flatten36(round.ends);
         const rs = summarize(allR);
+        const lim = limOf(round);
         const firstHalfR = summarize(flatten36(round.ends.slice(0,10)));
         const secondHalfR = summarize(flatten36(round.ends.slice(10,20)));
         const box = document.createElement('details');
@@ -2934,7 +2988,7 @@
         head.className = 'past-round-head';
         const dateSpan = document.createElement('span');
         dateSpan.className = 'past-round-date';
-        dateSpan.textContent = '【18m' + (round.spot ? '・3スポット' : '') + '】' + (round.endedAt || round.startedAt);
+        dateSpan.textContent = '【18m' + (round.spot ? '・3スポット' : '') + '・' + (limOf(round)*3) + '本】' + (round.endedAt || round.startedAt);
         const delBtn = document.createElement('button');
         delBtn.className = 'round-del';
         delBtn.textContent = '🗑 削除';
@@ -2950,7 +3004,7 @@
 
         const summaryText = document.createElement('div');
         summaryText.className = 'past-round-summary';
-        summaryText.textContent = `合計 ${rs.total}点 / ${rs.count}本 / X:${rs.xCount}本 / 平均 ${rs.avg.toFixed(2)}（前半 ${firstHalfR.total}点 / 後半 ${secondHalfR.total}点）`;
+        summaryText.textContent = `合計 ${rs.total}点 / ${rs.count}本 / X:${rs.xCount}本 / 平均 ${rs.avg.toFixed(2)}${lim === 20 ? `（前半 ${firstHalfR.total}点 / 後半 ${secondHalfR.total}点）` : ''}`;
         summaryEl.appendChild(summaryText);
 
         const badges = document.createElement('div');
@@ -2959,7 +3013,7 @@
           const es = summarize(e);
           const b = document.createElement('span');
           b.className = 'end-badge';
-          b.textContent = (i<10?'前':'後') + ((i%10)+1) + '立:' + es.total + '点';
+          b.textContent = (lim === 20 ? ((i<10?'前':'後') + ((i%10)+1)) : (i+1)) + '立:' + es.total + '点';
           badges.appendChild(b);
         });
         summaryEl.appendChild(badges);
@@ -2974,7 +3028,7 @@
           block.className = 'end-block';
           const eHead = document.createElement('div');
           eHead.className = 'end-block-head';
-          eHead.innerHTML = `<span><b>${endIdx<10?'前半':'後半'}${(endIdx%10)+1}立目</b></span><span>${es.count}本・${es.total}点</span>`;
+          eHead.innerHTML = `<span><b>${endLabelIn(endIdx, limOf(round))}</b></span><span>${es.count}本・${es.total}点</span>`;
           block.appendChild(eHead);
           const chipsWrap = document.createElement('div');
           chipsWrap.className = 'history';
@@ -3019,7 +3073,7 @@
     let rows = [['距離','日時','立(エンド)','得点(X=10)','X判定','メモ']];
     round.ends.forEach((endArrows, endIdx)=>{
       const memo = (round.endMemos && round.endMemos[endIdx]) || '';
-      const label = (endIdx<10?'前半':'後半')+((endIdx%10)+1)+'立目';
+      const label = endLabelIn(endIdx, limOf(round));
       endArrows.forEach((a,i)=>{
         rows.push([(round.spot ? '18m(3スポット)' : '18m'), round.endedAt||round.startedAt, label, a.value, a.label==='X'?'X':'', i===0 ? memo : '']);
       });
@@ -3311,10 +3365,10 @@
     const allIn = [...pastRoundsIn];
     if(flatten36(currentIn.ends).length > 0) allIn.unshift({...currentIn, endedAt:'(進行中)'});
     allIn.forEach(round=>{
-      const modeName = round.spot ? 'インドア60本(3スポット)' : 'インドア60本';
+      const modeName = 'インドア' + (limOf(round)*3) + '本' + (round.spot ? '(3スポット)' : '');
       round.ends.forEach((endArrows, endIdx)=>{
         const memo = (round.endMemos && round.endMemos[endIdx]) || '';
-        const halfLabel = (endIdx<10?'前半':'後半') + ((endIdx%10)+1) + '立目';
+        const halfLabel = endLabelIn(endIdx, limOf(round));
         if(endArrows.length === 0){
           rows.push([modeName, '18m', round.endedAt||round.startedAt, halfLabel, '', '', memo]);
         } else {
@@ -3891,7 +3945,7 @@
   /* ============================================================
      AIコーチ(チャット)
      ============================================================ */
-  const MODE_NAMES = { '6':'6本ずつ', '36':'36本(6立)', '72':'72本(前半/後半)', 'indoor':'インドア18m・60本' };
+  const MODE_NAMES = { '6':'6本ずつ', '36':'36本(6立)', '72':'72本(前半/後半)', 'indoor':'インドア18m' };
   const RANGE_NAMES = { latest:'最新の1回', current:'記録中', one:'特定の1回', '7':'直近7日', '30':'直近30日', '90':'直近90日', custom:'期間指定', all:'すべて' };
 
   function parseJa(label){
@@ -3920,7 +3974,7 @@
       const cfg = {
         '36': { cur:current36, past:pastRounds36, lab:i=>(i+1)+'立目', tri:false },
         '72': { cur:current72, past:pastRounds72, lab:i=>(i<6?'前半':'後半')+((i%6)+1)+'立目', tri:false },
-        'indoor': { cur:currentIn, past:pastRoundsIn, lab:i=>(i<10?'前半':'後半')+((i%10)+1)+'立目', tri:true }
+        'indoor': { cur:currentIn, past:pastRoundsIn, lab:i=>endLabelIn(i, limIn()), tri:true }
       }[mode];
       if(!cfg) return out;
       const f = (r, kind, i)=>{
