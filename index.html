@@ -3744,7 +3744,7 @@
       else if(photo.autoFailed) stepEl.textContent = '的を自動で見つけられませんでした。' + stepEl.textContent;
     } else if(photo.step === 'review'){
       stepEl.textContent = photo.pts.length
-        ? ('矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をドラッグで動かす・タップで削除・写真をタップで追加できます。')
+        ? ((photo.secs ? '（' + photo.secs + '秒）' : '') + '矢を ' + photo.pts.length + ' 本見つけました。ずれていたら、点をドラッグで動かす・タップで削除・写真をタップで追加できます。')
         : '矢が見つかりませんでした。写真をタップして手動で追加できます。';
       photoGo.textContent = '的に追加 (' + photo.pts.length + ')';
       photoGo.disabled = photo.pts.length === 0;
@@ -3966,6 +3966,7 @@
   }
   async function runDetect(){
     photo.auto = true; photo.busy = true; photoRender();
+    const t0 = Date.now();
     try{
       const cr = photoCrop();
       const b64 = cr.canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
@@ -3975,6 +3976,7 @@
       photo.pts = (r.arrows || []).map(a=>({ x: cr.x0 + a.x / cr.f, y: cr.y0 + a.y / cr.f }));
       photo.uncertain = !!r.uncertain;
       photo.step = 'review';
+      photo.secs = ((Date.now() - t0) / 1000).toFixed(1);
     }catch(e){
       if(!photo.src) return;
       if(e.code === 'busy'){
