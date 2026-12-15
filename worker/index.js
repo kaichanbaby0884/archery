@@ -272,17 +272,25 @@ async function detect(b, env) {
   if (!canSeeImages(env)) throw new HttpError('設定されているAIは画像を読めません。PROVIDERSにgeminiなど画像対応のAIを入れてください', 400);
   const { image, width, height, kind } = b;
   if (typeof image !== 'string' || image.length > MAX_IMAGE_B64) throw new HttpError('画像が大きすぎます', 413);
+  const auto = b.auto === true;   // 的の位置もAIが読む(人が輪を合わせなくてよい)
   const faces = Array.isArray(b.faces) ? b.faces.slice(0, 3) : [];
   const r = Number(b.r);
-  if (![width, height, r].every(Number.isFinite) || r <= 0 || faces.length === 0 ||
-      !faces.every(f => Number.isFinite(f.x) && Number.isFinite(f.y))) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw new HttpError('画像の大きさが不正です', 400);
+  if (!auto && (!Number.isFinite(r) || r <= 0 || faces.length === 0 || !faces.every(f => Number.isFinite(f.x) && Number.isFinite(f.y)))) {
     throw new HttpError('的の位置情報が不正です', 400);
   }
 
   const system = 'あなたはアーチェリーの的を撮影した写真から、的に刺さっている矢の位置を読み取る補助ツールです。出力はJSONのみで、説明文は書かないでください。';
-  const where = kind === 'tri'
+  const where = auto
+    ? (kind === 'tri'
+      ? '写っているのは縦に3つ並んだ的面(3スポット)のはずです。上から順に3つの的面それぞれについて、中心(いちばん内側の10点・X の中心)の画像座標と、点数の付く一番外側の線(6点の外側の縁)までの半径をピクセルで答えてください。写真が斜めでも、的面の見た目の中心と大きさに合わせてください。'
+      : '写っている的面について、中心(いちばん内側の10点・X の中心)の画像座標と、点数の付く一番外側の線(1点の外側の縁)までの半径をピクセルで答えてください。写真が斜めでも、的面の見た目の中心と大きさに合わせてください。')
+    : kind === 'tri'
     ? `写っているのは縦に3つ並んだ的面(3スポット)で、上から順に中心は ${faces.map(f => `(${Math.round(f.x)}, ${Math.round(f.y)})`).join(' → ')}、各的面の外周の半径は約${Math.round(r)}pxです。`
     : `的の中心は(${Math.round(faces[0].x)}, ${Math.round(faces[0].y)})、的面の一番外側の縁までの半径は約${Math.round(r)}pxです。`;
+  const fmt = auto
+    ? '形式: {"is_target": true または false, "faces":[{"x":数値,"y":数値,"r":数値}, ...(上から順に' + (kind === 'tri' ? '3つ' : '1つ') + ')], "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[]。的面が見つからなければ "faces":[])'
+    : '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const prompt =
     `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
     'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
@@ -297,7 +305,7 @@ async function detect(b, env) {
     ' 5. 迷う場合は、本数を水増しせず、見える確かな矢だけを答えて \"uncertain\": true にしてください。\n' +
     (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
     '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
-    '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
+    fmt;
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
@@ -313,7 +321,13 @@ async function detect(b, env) {
       a.x >= -width * 0.05 && a.y >= -height * 0.05 && a.x <= width * 1.05 && a.y <= height * 1.05)   // 端で見切れた矢は少しはみ出しても拾う
     .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)) }))
     .slice(0, 12);
-  return { arrows, uncertain: parsed.uncertain === true };
+  if (!auto) return { arrows, uncertain: parsed.uncertain === true };
+  const maxSide = Math.max(width, height);
+  const outFaces = (Array.isArray(parsed.faces) ? parsed.faces : [])
+    .map(f => ({ x: Number(f.x), y: Number(f.y), r: Number(f.r) }))
+    .filter(f => [f.x, f.y, f.r].every(Number.isFinite) && f.r > 0 && f.r <= maxSide && f.x >= -width * 0.2 && f.x <= width * 1.2 && f.y >= -height * 0.2 && f.y <= height * 1.2)
+    .slice(0, 3);
+  return { arrows, faces: outFaces, uncertain: parsed.uncertain === true };
 }
 
 /* ---------- コーチとの会話 ---------- */
