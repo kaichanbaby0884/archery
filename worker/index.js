@@ -85,7 +85,7 @@ async function diagnose(env) {
     for (const p of chain(env, task)) {
       // 写真用のGeminiは、実際に使う2つのモデルをそれぞれ試す
       const models = p === 'gemini' && task === 'detect'
-        ? [env.GEMINI_DETECT_MODEL || 'gemini-2.5-flash', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
         : [null];
       for (const model of models) {
         const t0 = Date.now(), name = model ? p + '(' + model + ')' : p;
@@ -200,7 +200,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       const cdKey = p + ':' + key.slice(-8);
       // 写真の読み取りでは、Geminiを複数のモデルで試す(モデルごとに無料枠が別なので、片方が上限でももう片方で読める)
       const models = p === 'gemini' && opts.task === 'detect'
-        ? [env.GEMINI_DETECT_MODEL || 'gemini-2.5-flash', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
         : [null];
       for (const model of models) {
         const cd = model ? cdKey + ':' + model : cdKey;
