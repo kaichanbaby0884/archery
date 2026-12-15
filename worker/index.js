@@ -83,13 +83,20 @@ async function diagnose(env) {
   const out = [];
   for (const task of ['detect', 'chat']) {
     for (const p of chain(env, task)) {
-      const t0 = Date.now();
-      try {
-        const withImg = task === 'detect' && p !== 'deepseek';   // 写真用は、画像つきで試す(実際の使い方に近い)
-        const parts = withImg ? [{ type: 'image', data: TEST_IMG }, { type: 'text', text: '的の中心の黄色い円の位置を {"x":0〜1000,"y":0〜1000} のJSONだけで答えてください' }] : [{ type: 'text', text: '「OK」とだけ答えてください' }];
-        const text = await callProvider(p, { ...env, [KEYS[p]]: keysOf(env, p)[0] }, withImg ? 1 : 0, '短く答えてください', [{ role: 'user', parts }], 300, { task: withImg ? 'detect' : 'chat', json: withImg });
-        out.push({ task, provider: p, ok: true, ms: Date.now() - t0, reply: String(text).replace(/\s+/g, '').slice(0, 30) });
-      } catch (e) { out.push({ task, provider: p, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 160) }); }
+      // 写真用のGeminiは、実際に使う2つのモデルをそれぞれ試す
+      const models = p === 'gemini' && task === 'detect'
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-2.5-flash', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        : [null];
+      for (const model of models) {
+        const t0 = Date.now(), name = model ? p + '(' + model + ')' : p;
+        try {
+          const withImg = task === 'detect' && p !== 'deepseek';   // 写真用は、画像つきで試す(実際の使い方に近い)
+          const parts = withImg ? [{ type: 'image', data: TEST_IMG }, { type: 'text', text: '的の中心の黄色い円の位置を {"x":0〜1000,"y":0〜1000} のJSONだけで答えてください' }] : [{ type: 'text', text: '「OK」とだけ答えてください' }];
+          const e2 = { ...env, [KEYS[p]]: keysOf(env, p)[0], ...(model ? { GEMINI_MODEL_NOW: model } : {}) };
+          const text = await callProvider(p, e2, withImg ? 1 : 0, '短く答えてください', [{ role: 'user', parts }], 300, { task: withImg ? 'detect' : 'chat', json: withImg });
+          out.push({ task, provider: name, ok: true, ms: Date.now() - t0, reply: String(text).replace(/\s+/g, '').slice(0, 30) });
+        } catch (e) { out.push({ task, provider: name, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 160) }); }
+      }
     }
   }
   return out;
@@ -191,12 +198,19 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
     for (let i = 0; i < keys.length; i++) {
       const key = keys[(start + i) % keys.length];
       const cdKey = p + ':' + key.slice(-8);
-      if ((cooldown.get(cdKey) || 0) > Date.now()) { quotaHit = true; continue; }
-      cands.push({ p, key, cdKey });
+      // 写真の読み取りでは、Geminiを複数のモデルで試す(モデルごとに無料枠が別なので、片方が上限でももう片方で読める)
+      const models = p === 'gemini' && opts.task === 'detect'
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-2.5-flash', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        : [null];
+      for (const model of models) {
+        const cd = model ? cdKey + ':' + model : cdKey;
+        if ((cooldown.get(cd) || 0) > Date.now()) { quotaHit = true; continue; }
+        cands.push({ p, key, cdKey: cd, model });
+      }
     }
   }
   const run = async c => {
-    try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key }, nImg, system, messages, maxTokens, opts); }
+    try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key, ...(c.model ? { GEMINI_MODEL_NOW: c.model } : {}) }, nImg, system, messages, maxTokens, opts); }
     catch (e) { if (e.quota) { cooldown.set(c.cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; } throw e; }
   };
   if (cands.length) {
@@ -261,7 +275,8 @@ async function fetchT(name, url, init, ms = 45000) {
 
 async function gemini(env, system, messages, maxTokens, opts) {
   // 写真の読み取りは精度が大事なので、通常のFlashを使う(GEMINI_DETECT_MODELで変更可)。会話は GEMINI_MODEL(軽いモデルでも可)
-  const model = (opts.task === 'detect' ? env.GEMINI_DETECT_MODEL : env.GEMINI_MODEL) || 'gemini-flash-latest';
+  const model = env.GEMINI_MODEL_NOW || (opts.task === 'detect' ? env.GEMINI_DETECT_MODEL : env.GEMINI_MODEL) || 'gemini-flash-latest';
+  /** @type {any} */
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
