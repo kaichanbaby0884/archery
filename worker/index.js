@@ -155,10 +155,31 @@ const COOLDOWN_MS = 10 * 60 * 1000;
 const countImages = msgs => msgs.reduce((n, m) => n + m.parts.filter(x => x.type === 'image').length, 0);
 
 // messages: [{ role:'user'|'assistant', parts:[{type:'text',text}|{type:'image',data(base64 jpeg)}] }]
+// 候補(AI×キー)を順に試す。hedgeMs を過ぎても返事がなければ、待たずに次の候補も同時に走らせ、先に成功したほうを使う
+function firstSuccess(cands, run, hedgeMs) {
+  return new Promise((resolve, reject) => {
+    let next = 0, pending = 0, done = false, timer = null; const errs = [];
+    const launch = () => {
+      clearTimeout(timer);
+      if (done || next >= cands.length) return;
+      const c = cands[next++]; pending++;
+      run(c).then(v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } })
+        .catch(e => {
+          errs.push(e); pending--;
+          if (done) return;
+          if (next < cands.length) launch();
+          else if (pending === 0) { done = true; reject(errs); }
+        });
+      if (hedgeMs && next < cands.length) timer = setTimeout(launch, hedgeMs);
+    };
+    launch();
+  });
+}
+
 async function llm(env, system, messages, maxTokens, opts = {}) {
   const nImg = countImages(messages);
-  let quotaHit = false, lastErr = null, skippedForImages = false;
-  const hardErrs = [];   // 上限以外の失敗(原因をそのまま画面に出す)
+  let quotaHit = false, skippedForImages = false;
+  const cands = [];
   for (const p of chain(env, opts.task)) {
     if (nImg && p === 'deepseek') { skippedForImages = true; continue; }   // 画像が読めない
     if (nImg > 1 && p === 'glm') { skippedForImages = true; continue; }    // GLMの無料画像モデルは1枚まで
@@ -168,24 +189,29 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       const key = keys[(start + i) % keys.length];
       const cdKey = p + ':' + key.slice(-8);
       if ((cooldown.get(cdKey) || 0) > Date.now()) { quotaHit = true; continue; }
-      const e2 = { ...env, [KEYS[p]]: key };
-      try {
-        return await callProvider(p, e2, nImg, system, messages, maxTokens, opts);
-      } catch (e) {
-        if (e.quota) { cooldown.set(cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; }
-        else hardErrs.push(e.message);
-        lastErr = e;                                   // 次のキー/AIを試す
-      }
+      cands.push({ p, key, cdKey });
     }
   }
-  if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
+  const run = async c => {
+    try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key }, nImg, system, messages, maxTokens, opts); }
+    catch (e) { if (e.quota) { cooldown.set(c.cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; } throw e; }
+  };
+  if (cands.length) {
+    try {
+      // 写真の読み取りは待たせないために、7秒たっても返事がなければ次のAIも同時に走らせる
+      return await firstSuccess(cands, run, opts.task === 'detect' ? 7000 : 0);
+    } catch (errs) {
+      const hardErrs = errs.filter(e => !e.quota).map(e => e.message);
+      if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
+    }
+  }
   if (quotaHit) throw new HttpError('いまは無料AIの利用上限に達していて使えません。しばらく時間をおいてからお試しください。', 503, { code: 'busy' });
-  if (!lastErr && skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
-  throw lastErr || new HttpError('使えるAIがありません', 500);
+  if (skippedForImages) throw new HttpError('画像を複数枚扱えるAI(gemini等)が設定されていないため、この操作はできません', 400);
+  throw new HttpError('使えるAIがありません', 500);
 }
 
 function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
-  const tmo = opts.task === 'detect' ? 35000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
+  const tmo = opts.task === 'detect' ? 20000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
   if (p === 'gemini') return gemini(env, system, messages, maxTokens, { ...opts, tmo });
   if (p === 'anthropic') return anthropic(env, system, messages, maxTokens, tmo);
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
