@@ -187,7 +187,7 @@ async function failure(name, res) {
 }
 
 async function anthropic(env, system, messages, maxTokens) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await fetchT('anthropic', 'https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -205,6 +205,12 @@ async function anthropic(env, system, messages, maxTokens) {
   return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
 }
 
+// 無応答のAIで待たされ続けないよう、1回の呼び出しに時間制限をつける
+async function fetchT(name, url, init, ms = 45000) {
+  try { return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) }); }
+  catch (e) { throw new HttpError(name + ' が' + Math.round(ms / 1000) + '秒以内に応答しませんでした', 504); }
+}
+
 async function gemini(env, system, messages, maxTokens, opts) {
   const model = env.GEMINI_MODEL || 'gemini-flash-latest';   // 常に最新のFlashを指す別名
   const body = {
@@ -214,15 +220,24 @@ async function gemini(env, system, messages, maxTokens, opts) {
       parts: m.parts.map(x => x.type === 'image' ? { inlineData: { mimeType: 'image/jpeg', data: x.data } } : { text: x.text }),
     })),
     generationConfig: {
-      maxOutputTokens: maxTokens + 4096,   // 内部の思考ぶんの余裕
+      maxOutputTokens: maxTokens + 1024,
+      temperature: opts.json ? 0.1 : 0.7,
+      thinkingConfig: { thinkingBudget: 0 },   // 「考える」時間を省いて速くする(読み取り・アドバイスには不要)
       ...(opts.json ? { responseMimeType: 'application/json' } : {}),
     },
   };
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+  const send = () => fetchT('gemini', url, {
     method: 'POST',
     headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  let res = await send();
+  if (res.status === 400) {   // このモデルが思考オフの指定を受け付けない場合は、指定なしでやり直す
+    const t = await res.clone().text().catch(() => '');
+    if (/thinking/i.test(t)) { delete body.generationConfig.thinkingConfig; body.generationConfig.maxOutputTokens = maxTokens + 4096; res = await send(); }
+  }
+  if (res.status === 500 || res.status === 503) { await new Promise(r => setTimeout(r, 800)); res = await send(); }   // 一時的な混雑は1回だけやり直す
   if (!res.ok) throw await failure('gemini', res);
   const data = await res.json();
   const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
@@ -240,7 +255,7 @@ async function openaiCompat(name, url, key, model, system, messages, maxTokens, 
       ? { type: 'image_url', image_url: { url: imgMode === 'raw' ? x.data : 'data:image/jpeg;base64,' + x.data } }
       : { type: 'text', text: x.text }) };
   }));
-  const res = await fetch(url, {
+  const res = await fetchT(name, url, {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
     body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
