@@ -3974,11 +3974,11 @@
       const cfg = {
         '36': { cur:current36, past:pastRounds36, lab:i=>(i+1)+'立目', tri:false },
         '72': { cur:current72, past:pastRounds72, lab:i=>(i<6?'前半':'後半')+((i%6)+1)+'立目', tri:false },
-        'indoor': { cur:currentIn, past:pastRoundsIn, lab:i=>endLabelIn(i, limIn()), tri:true }
+        'indoor': { cur:currentIn, past:pastRoundsIn, lab:(i, r)=>endLabelIn(i, limOf(r)), tri:true }
       }[mode];
       if(!cfg) return out;
       const f = (r, kind, i)=>{
-        const ends = r.ends.map((e,k)=>({ label:cfg.lab(k), arrows:e, marks:(r.endMarks&&r.endMarks[k])||[], memo:(r.endMemos&&r.endMemos[k])||'' })).filter(e=>e.arrows.length);
+        const ends = r.ends.map((e,k)=>({ label:cfg.lab(k, r), arrows:e, marks:(r.endMarks&&r.endMarks[k])||[], memo:(r.endMemos&&r.endMemos[k])||'' })).filter(e=>e.arrows.length);
         if(ends.length) add(kind, i, r, ends, cfg.tri ? '18m(3スポット)' : r.distance, cfg.tri);
       };
       if(cfg.cur) f(cfg.cur, 'cur', 0);
