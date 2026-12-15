@@ -85,7 +85,7 @@ async function diagnose(env) {
     for (const p of chain(env, task)) {
       // 写真用のGeminiは、実際に使う2つのモデルをそれぞれ試す
       const models = p === 'gemini' && task === 'detect'
-        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-lite-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-latest']
         : [null];
       for (const model of models) {
         const t0 = Date.now(), name = model ? p + '(' + model + ')' : p;
@@ -200,7 +200,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       const cdKey = p + ':' + key.slice(-8);
       // 写真の読み取りでは、Geminiを複数のモデルで試す(モデルごとに無料枠が別なので、片方が上限でももう片方で読める)
       const models = p === 'gemini' && opts.task === 'detect'
-        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-lite-latest']
+        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-lite-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-latest']
         : [null];
       for (const model of models) {
         const cd = model ? cdKey + ':' + model : cdKey;
@@ -215,8 +215,8 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
   };
   if (cands.length) {
     try {
-      // 写真の読み取りは待たせないために、7秒たっても返事がなければ次のAIも同時に走らせる
-      return await firstSuccess(cands, run, opts.task === 'detect' ? 7000 : 0);
+      // 写真の読み取りは待たせないために、5秒たっても返事がなければ次のAIも同時に走らせる
+      return await firstSuccess(cands, run, opts.task === 'detect' ? 5000 : 0);
     } catch (errs) {
       const hardErrs = errs.filter(e => !e.quota).map(e => e.message);
       if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
@@ -369,7 +369,8 @@ async function detect(b, env) {
     : `的の中心は(${nx(faces[0].x)}, ${ny(faces[0].y)})、的面の一番外側の縁までの半径は画像の長辺の約${nr(r)}/1000です(座標は1000分率)。`;
   const fmt = auto
     ? COORD_NOTE + '形式: {"is_target": true または false, "faces":[{"x":数値,"y":数値,"r":数値}, ...(上から順に' + (kind === 'tri' ? '3つ' : '1つ') + ')], "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[]。的面が見つからなければ "faces":[])'
-    : COORD_NOTE + '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
+    : COORD_NOTE + '各矢について、的面に刺さっている先端の位置 "tip" と、その反対側の端(羽根・ノックのある側)の位置 "tail" の両方を答えてください。\n' +
+      '形式: {"is_target": true または false, "arrows":[{"tip":{"x":数値,"y":数値},"tail":{"x":数値,"y":数値}}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const prompt =
     `この画像は幅${width}px・高さ${height}pxです。${where}\n` +
     'まず、この画像にアーチェリーの的(的紙・的面)が写っているかを判定し、"is_target" に true/false で入れてください。的が写っていない(人・風景・部屋・書類など無関係な写真)場合は false にして、arrows は空にしてください。\n' +
@@ -397,10 +398,15 @@ async function detect(b, env) {
   if (parsed.is_target === false) throw new HttpError('的が写っていないようです。的全体が写る写真を撮り直してください。', 422, { code: 'not_target' });
   const px = v => Number(v) * width / 1000, py = v => Number(v) * height / 1000;   // 割合 → ピクセル
   const arrows = (parsed.arrows || [])
-    .map(a => ({ x: px(a.x), y: py(a.y) }))
+    .map(a => {
+      const t = a && a.tip ? a.tip : a, e = a && a.tail;   // tip=的に刺さっている先端 / tail=羽根のある側の端
+      const o = { x: px(t && t.x), y: py(t && t.y) };
+      if (e && Number.isFinite(Number(e.x)) && Number.isFinite(Number(e.y))) { o.tx = px(e.x); o.ty = py(e.y); }
+      return o;
+    })
     .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) &&
       a.x >= -width * 0.05 && a.y >= -height * 0.05 && a.x <= width * 1.05 && a.y <= height * 1.05)   // 端で見切れた矢は少しはみ出しても拾う
-    .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)) }))
+    .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)), ...(Number.isFinite(a.tx) ? { tx: a.tx, ty: a.ty } : {}) }))
     .slice(0, 12);
   if (!auto) return { arrows, uncertain: parsed.uncertain === true };
   const maxSide = Math.max(width, height);
