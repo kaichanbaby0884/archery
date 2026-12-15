@@ -43,6 +43,10 @@ export default {
     const isOwner = !!pass && given === pass;
     // 端末ごとの合言葉: 「名前.署名」。署名は APP_PASS を知っている人(管理者)しか作れない
     if (!isOwner && !(await deviceOk(pass, given, env))) return json({ error: 'パスフレーズが違います' }, 401);
+    if (path === '/diag') {   // 管理者用: 各AIに短い質問を送り、応答時間と失敗の原因を調べる
+      if (!isOwner) return json({ error: '管理者のパスフレーズが必要です' }, 403);
+      return json({ results: await diagnose(env) });
+    }
     if (path === '/issue' || path === '/unbind' || path === '/devices') {
       if (!isOwner) return json({ error: '管理者のパスフレーズが必要です' }, 403);
       let b; try { b = await req.json(); } catch { b = {}; }
@@ -74,6 +78,19 @@ export default {
   },
 };
 
+async function diagnose(env) {
+  const out = [];
+  for (const task of ['detect', 'chat']) {
+    for (const p of chain(env, task)) {
+      const t0 = Date.now();
+      try {
+        const text = await callProvider(p, { ...env, [KEYS[p]]: keysOf(env, p)[0] }, 0, '短く答えてください', [{ role: 'user', parts: [{ type: 'text', text: '「OK」とだけ答えてください' }] }], 20, { task: 'chat' });
+        out.push({ task, provider: p, ok: true, ms: Date.now() - t0, reply: String(text).slice(0, 20) });
+      } catch (e) { out.push({ task, provider: p, ok: false, ms: Date.now() - t0, error: String(e.message).slice(0, 160) }); }
+    }
+  }
+  return out;
+}
 const bindings = async (env, msg) => {
   const stub = env.DEVICES.get(env.DEVICES.idFromName('all'));
   return (await stub.fetch('https://do/', { method: 'POST', body: JSON.stringify(msg) })).json();
@@ -115,10 +132,11 @@ const ADMIN_HTML = `<!doctype html><meta charset=utf-8><meta name=viewport conte
 <p>管理者のパスフレーズと端末名(英数字)を入れると、その端末専用の合言葉ができます。</p>
 <input id=a type=password placeholder="管理者のパスフレーズ" style="width:100%;padding:10px;margin:6px 0">
 <input id=n placeholder="端末名 例: taro-iphone" style="width:100%;padding:10px;margin:6px 0">
-<button id=b style="padding:10px 16px">発行</button> <button id=u style="padding:10px 16px">紐づけ解除</button> <button id=l style="padding:10px 16px">使用状況</button><pre id=o style="white-space:pre-wrap;word-break:break-all;font-size:16px"></pre>
+<button id=b style="padding:10px 16px">発行</button> <button id=u style="padding:10px 16px">紐づけ解除</button> <button id=l style="padding:10px 16px">使用状況</button> <button id=d style="padding:10px 16px">AIテスト</button><pre id=o style="white-space:pre-wrap;word-break:break-all;font-size:16px"></pre>
 <script>const go=async(p)=>{o.textContent='…';try{const r=await fetch(p,{method:'POST',headers:{'X-App-Pass':a.value,'Content-Type':'application/json'},body:JSON.stringify({name:n.value})});return await r.json()}catch(e){return{error:'通信に失敗しました'}}};
 b.onclick=async()=>{const j=await go('/issue');o.textContent=j.code?('この合言葉を渡してください:\\n'+j.code):(j.error||'失敗しました')};
 u.onclick=async()=>{const j=await go('/unbind');o.textContent=j.ok?(j.name+' の紐づけを解除しました。次に使った端末が新しい端末になります'):(j.error||'失敗しました')};
+d.onclick=async()=>{o.textContent='テスト中…(最大1分)';const j=await go('/diag');o.textContent=j.results?j.results.map(x=>(x.task==='detect'?'写真':'会話')+' '+x.provider+' '+(x.ok?'OK ':'NG ')+x.ms+'ms '+(x.error||x.reply||'')).join('\\n'):(j.error||'失敗しました')};
 l.onclick=async()=>{const j=await go('/devices');o.textContent=j.devices?(j.devices.length?j.devices.map(d=>d.name+'  最終 '+new Date(d.last).toLocaleString()+'  '+d.n+'回').join('\\n'):'まだ使われていません'):(j.error||'失敗しました')};</script>`;
 
 const KEYS = { gemini:'GEMINI_API_KEY', glm:'GLM_API_KEY', openrouter:'OPENROUTER_API_KEY', deepseek:'DEEPSEEK_API_KEY', anthropic:'ANTHROPIC_API_KEY' };
@@ -167,14 +185,15 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
 }
 
 function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
-  if (p === 'gemini') return gemini(env, system, messages, maxTokens, opts);
-  if (p === 'anthropic') return anthropic(env, system, messages, maxTokens);
+  const tmo = opts.task === 'detect' ? 25000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
+  if (p === 'gemini') return gemini(env, system, messages, maxTokens, { ...opts, tmo });
+  if (p === 'anthropic') return anthropic(env, system, messages, maxTokens, tmo);
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
-    nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw');
+    nImg ? (env.GLM_VISION_MODEL || 'glm-4v-flash') : (env.GLM_MODEL || 'glm-4.5-flash'), system, messages, maxTokens, 'raw', tmo);
   if (p === 'openrouter') return openaiCompat(p, 'https://openrouter.ai/api/v1/chat/completions', env.OPENROUTER_API_KEY,
-    env.OPENROUTER_MODEL || 'openrouter/free', system, messages, maxTokens, 'dataurl');
+    env.OPENROUTER_MODEL || 'openrouter/free', system, messages, maxTokens, 'dataurl', tmo);
   return openaiCompat(p, 'https://api.deepseek.com/chat/completions', env.DEEPSEEK_API_KEY,
-    env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl');
+    env.DEEPSEEK_MODEL || 'deepseek-chat', system, messages, maxTokens, 'dataurl', tmo);
 }
 
 async function failure(name, res) {
@@ -186,7 +205,7 @@ async function failure(name, res) {
   return new HttpError(name + ' ' + res.status + (detail ? ': ' + detail : ''), quota ? 429 : 502, { quota });
 }
 
-async function anthropic(env, system, messages, maxTokens) {
+async function anthropic(env, system, messages, maxTokens, tmo) {
   const res = await fetchT('anthropic', 'https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -199,7 +218,7 @@ async function anthropic(env, system, messages, maxTokens) {
           : { type: 'text', text: x.text }),
       })),
     }),
-  });
+  }, tmo);
   if (!res.ok) throw await failure('anthropic', res);
   const data = await res.json();
   return (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
@@ -231,7 +250,7 @@ async function gemini(env, system, messages, maxTokens, opts) {
     method: 'POST',
     headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, opts.tmo);
   let res = await send();
   if (res.status === 400) {   // このモデルが思考オフの指定を受け付けない場合は、指定なしでやり直す
     const t = await res.clone().text().catch(() => '');
@@ -247,7 +266,7 @@ async function gemini(env, system, messages, maxTokens, opts) {
 }
 
 // OpenAI互換(GLM / OpenRouter / DeepSeek)。imgMode: 'raw'=base64のみ, 'dataurl'=data:URL
-async function openaiCompat(name, url, key, model, system, messages, maxTokens, imgMode) {
+async function openaiCompat(name, url, key, model, system, messages, maxTokens, imgMode, tmo) {
   const msgs = [{ role: 'system', content: system }].concat(messages.map(m => {
     const hasImg = m.parts.some(x => x.type === 'image');
     if (!hasImg || m.role !== 'user') return { role: m.role, content: m.parts.filter(x => x.type === 'text').map(x => x.text).join('\n') };
@@ -259,7 +278,7 @@ async function openaiCompat(name, url, key, model, system, messages, maxTokens, 
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
     body: JSON.stringify({ model, max_tokens: maxTokens, messages: msgs }),
-  });
+  }, tmo);
   if (!res.ok) throw await failure(name, res);
   const data = await res.json();
   const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';

@@ -3442,7 +3442,7 @@
       if(!res.ok){ const err = new Error((data && data.error) || ('通信エラー (' + res.status + ')')); err.code = data && data.code; throw err; }
       return data;
     }catch(e){
-      if(e.name === 'AbortError') throw new Error('時間がかかりすぎました。もう一度試してください');
+      if(e.name === 'AbortError') throw new Error('サーバーの応答が遅すぎます（' + Math.round((timeoutMs || 90000)/1000) + '秒）。管理ページ(/admin)の「AIテスト」で原因を確認できます');
       if(e.message === 'Failed to fetch') throw new Error('サーバーに接続できません。URLと通信状況を確認してください');
       throw e;
     }finally{ clearTimeout(timer); }
@@ -3918,7 +3918,7 @@
     try{
       const w = photo.src.width, h = photo.src.height;
       const b64 = photo.src.toDataURL('image/jpeg', 0.82).split(',')[1];
-      const r = await aiPost('/detect', { auto:true, kind: photo.tri ? 'tri' : 'round', image:b64, width:w, height:h, max: PHOTO_TARGETS[photo.mode].max() }, 60000);
+      const r = await aiPost('/detect', { auto:true, kind: photo.tri ? 'tri' : 'round', image:b64, width:w, height:h, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
       const fs = (r.faces || []).filter(f=> Number.isFinite(f.x) && Number.isFinite(f.y) && f.r > 0).sort((a,b)=> a.y - b.y);
       const maxSide = Math.max(w, h);
       let ok = false;
