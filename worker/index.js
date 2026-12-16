@@ -212,14 +212,21 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       }
     }
   }
+  // 精度優先: 速いGemini(lite)より先に、時間はかかるが丁寧に読むAI(OpenRouterなど)を使う
+  if (opts.quality) cands.sort((a, b) => (a.p === 'gemini') - (b.p === 'gemini'));
   const run = async c => {
-    try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key, ...(c.model ? { GEMINI_MODEL_NOW: c.model } : {}) }, nImg, system, messages, maxTokens, opts); }
+    try {
+      const text = await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key, ...(c.model ? { GEMINI_MODEL_NOW: c.model } : {}) }, nImg, system, messages, maxTokens, opts);
+      return { text, via: c.p + (c.model ? ':' + c.model.replace(/^gemini-/, '') : '') };   // どのAIが答えたかも一緒に返す
+    }
     catch (e) { if (e.quota) { cooldown.set(c.cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; } throw e; }
   };
   if (cands.length) {
     try {
       // 写真の読み取りは待たせないために、5秒たっても返事がなければ次のAIも同時に走らせる
-      return await firstSuccess(cands, run, opts.task === 'detect' ? (opts.quality ? 7000 : 5000) : 0);
+      const res = await firstSuccess(cands, run, opts.task === 'detect' ? (opts.quality ? 7000 : 5000) : 0);
+      opts.via = res.via;
+      return res.text;
     } catch (errs) {
       const hardErrs = errs.filter(e => !e.quota).map(e => e.message);
       if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
@@ -392,10 +399,11 @@ async function detect(b, env) {
     (Number(b.max) > 0 ? `今回打った矢は最大${Number(b.max)}本です。それより多くは答えないでください。\n` : '') +
     '矢が密集・重なっていて本数や位置に自信がない場合は、見える範囲で答えたうえで "uncertain": true にしてください。\n' +
     fmt;
+  const dopts = { json: true, task: 'detect', quality: b.quality === true };
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
-  }], 800, { json: true, task: 'detect', quality: b.quality === true });
+  }], 800, dopts);
 
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   let parsed;
@@ -420,7 +428,7 @@ async function detect(b, env) {
       a.x >= -width * 0.05 && a.y >= -height * 0.05 && a.x <= width * 1.05 && a.y <= height * 1.05)   // 端で見切れた矢は少しはみ出しても拾う
     .map(a => ({ x: Math.min(width, Math.max(0, a.x)), y: Math.min(height, Math.max(0, a.y)), ...(Number.isFinite(a.tx) ? { tx: a.tx, ty: a.ty } : {}) }))
     .slice(0, 12);
-  if (!auto) return { arrows, uncertain: parsed.uncertain === true };
+  if (!auto) return { arrows, uncertain: parsed.uncertain === true, via: dopts.via };
   const maxSide = Math.max(width, height);
   const outFaces = (Array.isArray(parsed.faces) ? parsed.faces : [])
     .map(f => ({ x: px(f.x), y: py(f.y), r: Number(f.r) * Math.max(width, height) / 1000 }))
