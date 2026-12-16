@@ -70,7 +70,6 @@ export default {
 
     try {
       if (path === '/detect') return json(await detect(body, env));
-      if (path === '/refine') return json(await refine(body, env));
       if (path === '/chat') return json(await chat(body, env));
       return json({ error: '不明なパスです' }, 404);
     } catch (e) {
@@ -210,6 +209,8 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       }
     }
   }
+  // 精度優先: 速いGemini(lite)は後回しにして、より大きなAI(OpenRouterなど)から順に試す
+  if (opts.quality) cands.sort((a, b) => (a.p === 'gemini') - (b.p === 'gemini'));
   const run = async c => {
     try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key, ...(c.model ? { GEMINI_MODEL_NOW: c.model } : {}) }, nImg, system, messages, maxTokens, opts); }
     catch (e) { if (e.quota) { cooldown.set(c.cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; } throw e; }
@@ -217,7 +218,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
   if (cands.length) {
     try {
       // 写真の読み取りは待たせないために、5秒たっても返事がなければ次のAIも同時に走らせる
-      return await firstSuccess(cands, run, opts.task === 'detect' ? 5000 : 0);
+      return await firstSuccess(cands, run, opts.task === 'detect' && !opts.quality ? 5000 : 0);
     } catch (errs) {
       const hardErrs = errs.filter(e => !e.quota).map(e => e.message);
       if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
@@ -229,7 +230,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
 }
 
 function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
-  const tmo = opts.task === 'detect' ? 20000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
+  const tmo = opts.task === 'detect' && !opts.quality ? 20000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
   if (p === 'gemini') return gemini(env, system, messages, maxTokens, { ...opts, tmo });
   if (p === 'anthropic') return anthropic(env, system, messages, maxTokens, tmo);
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
@@ -391,7 +392,7 @@ async function detect(b, env) {
   const text = await llm(env, system, [{
     role: 'user',
     parts: [{ type: 'image', data: image }, { type: 'text', text: prompt }],
-  }], 800, { json: true, task: 'detect' });
+  }], 800, { json: true, task: 'detect', quality: b.quality === true });
 
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   let parsed;
@@ -423,40 +424,6 @@ async function detect(b, env) {
     .filter(f => [f.x, f.y, f.r].every(Number.isFinite) && f.r > 0 && f.r <= maxSide && f.x >= -width * 0.2 && f.x <= width * 1.2 && f.y >= -height * 0.2 && f.y <= height * 1.2)
     .slice(0, 3);
   return { arrows, faces: outFaces, uncertain: parsed.uncertain === true };
-}
-
-/* ---------- 矢の先端を拡大画像で正確に読み直す ---------- */
-// 1枚目の読み取りで見つけた各矢のまわりを拡大した画像(1本1枚・中心に赤い十字)を受け取り、矢の先端の位置だけを答える
-async function refine(b, env) {
-  if (!canSeeImages(env)) throw new HttpError('設定されているAIは画像を読めません', 400);
-  const images = Array.isArray(b.images) ? b.images.slice(0, 12) : [];
-  if (!images.length || !images.every(x => typeof x === 'string' && x.length < 600_000)) throw new HttpError('画像が不正です', 400);
-  const prompt =
-    `${images.length}枚の画像を順に渡します。どれもアーチェリーの的の一部を拡大したもので、画像の中心の赤い十字は「矢がありそうな場所」の仮の目印です(ずれていることがあります)。\n` +
-    '各画像について、その画像に写っている矢1本の「先端」、つまり矢のシャフトが的紙に接している(刺さっている)点を探してください。羽根・ノックのある側の端ではありません。矢は斜めに写っていて、シャフトは的の外側から的紙に向かって伸び、的紙に入り込む点が先端です。\n' +
-    '赤い十字は羽根側(的の外側の端)に付いていることがよくあります。その場合は十字から矢のシャフトを的の方向へ最後までたどって、的紙に接している本当の先端を答えてください(十字から離れた位置でも構いません)。その画像に矢が見当たらないときは null にしてください。\n' +
-    COORD_NOTE + '(各画像ごとに、その画像の左上が(0,0)・右下が(1000,1000)です)\n' +
-    '形式: {"results":[{"i":1,"tip":{"x":数値,"y":数値}}, {"i":2,"tip":null}, ...]} (i は画像の番号)';
-  const parts = images.map(d => ({ type: 'image', data: d }));
-  parts.push({ type: 'text', text: prompt });
-  const text = await llm(env, 'あなたはアーチェリーの写真から矢の先端の位置を読み取る補助ツールです。出力はJSONのみで、説明文は書かないでください。',
-    [{ role: 'user', parts }], 600, { json: true, task: 'detect' });
-  const s = text.indexOf('{'), e = text.lastIndexOf('}');
-  let parsed;
-  try { parsed = JSON.parse(text.slice(s, e + 1)); } catch { throw new HttpError('AIの結果を読み取れませんでした', 502); }
-  const pt = v => {
-    if (Array.isArray(v) && v.length >= 2) return { x: Number(v[1]), y: Number(v[0]) };
-    if (v && Array.isArray(v.point) && v.point.length >= 2) return { x: Number(v.point[1]), y: Number(v.point[0]) };
-    if (v && v.x !== undefined && v.y !== undefined) return { x: Number(v.x), y: Number(v.y) };
-    return null;
-  };
-  const tips = images.map(() => null);
-  (Array.isArray(parsed.results) ? parsed.results : []).forEach((r, k) => {
-    const i = Number.isInteger(Number(r && r.i)) ? Number(r.i) - 1 : k;
-    const t = r && pt(r.tip);
-    if (i >= 0 && i < tips.length && t && Number.isFinite(t.x) && Number.isFinite(t.y) && t.x >= 0 && t.x <= 1000 && t.y >= 0 && t.y <= 1000) tips[i] = t;
-  });
-  return { tips };
 }
 
 /* ---------- コーチとの会話 ---------- */
