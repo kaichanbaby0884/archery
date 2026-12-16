@@ -199,8 +199,11 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       const key = keys[(start + i) % keys.length];
       const cdKey = p + ':' + key.slice(-8);
       // 写真の読み取りでは、Geminiを複数のモデルで試す(モデルごとに無料枠が別なので、片方が上限でももう片方で読める)
+      // 精度優先のときは、以前「時間はかかるが精度が良かった」ときと同じく、大きいほうのモデルを先に試す
       const models = p === 'gemini' && opts.task === 'detect'
-        ? [env.GEMINI_DETECT_MODEL || 'gemini-flash-lite-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-latest']
+        ? (opts.quality
+          ? [env.GEMINI_DETECT_MODEL2 || 'gemini-flash-latest', env.GEMINI_DETECT_MODEL || 'gemini-flash-lite-latest']
+          : [env.GEMINI_DETECT_MODEL || 'gemini-flash-lite-latest', env.GEMINI_DETECT_MODEL2 || 'gemini-flash-latest'])
         : [null];
       for (const model of models) {
         const cd = model ? cdKey + ':' + model : cdKey;
@@ -209,8 +212,6 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
       }
     }
   }
-  // 精度優先: 速いGemini(lite)は後回しにして、より大きなAI(OpenRouterなど)から順に試す
-  if (opts.quality) cands.sort((a, b) => (a.p === 'gemini') - (b.p === 'gemini'));
   const run = async c => {
     try { return await callProvider(c.p, { ...env, [KEYS[c.p]]: c.key, ...(c.model ? { GEMINI_MODEL_NOW: c.model } : {}) }, nImg, system, messages, maxTokens, opts); }
     catch (e) { if (e.quota) { cooldown.set(c.cdKey, Date.now() + COOLDOWN_MS); quotaHit = true; } throw e; }
@@ -218,7 +219,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
   if (cands.length) {
     try {
       // 写真の読み取りは待たせないために、5秒たっても返事がなければ次のAIも同時に走らせる
-      return await firstSuccess(cands, run, opts.task === 'detect' && !opts.quality ? 5000 : 0);
+      return await firstSuccess(cands, run, opts.task === 'detect' ? (opts.quality ? 7000 : 5000) : 0);
     } catch (errs) {
       const hardErrs = errs.filter(e => !e.quota).map(e => e.message);
       if (hardErrs.length) throw new HttpError('AIの呼び出しに失敗しました → ' + [...new Set(hardErrs)].join(' ／ ').slice(0, 300), 502);
@@ -230,7 +231,7 @@ async function llm(env, system, messages, maxTokens, opts = {}) {
 }
 
 function callProvider(p, env, nImg, system, messages, maxTokens, opts) {
-  const tmo = opts.task === 'detect' && !opts.quality ? 20000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
+  const tmo = opts.task === 'detect' ? 20000 : 45000;   // 写真の読み取りは待たせすぎず、だめなら次のAIへ
   if (p === 'gemini') return gemini(env, system, messages, maxTokens, { ...opts, tmo });
   if (p === 'anthropic') return anthropic(env, system, messages, maxTokens, tmo);
   if (p === 'glm') return openaiCompat(p, 'https://open.bigmodel.cn/api/paas/v4/chat/completions', env.GLM_API_KEY,
@@ -371,6 +372,8 @@ async function detect(b, env) {
     : `的の中心は(${nx(faces[0].x)}, ${ny(faces[0].y)})、的面の一番外側の縁までの半径は画像の長辺の約${nr(r)}/1000です(座標は1000分率)。`;
   const fmt = auto
     ? COORD_NOTE + '形式: {"is_target": true または false, "faces":[{"x":数値,"y":数値,"r":数値}, ...(上から順に' + (kind === 'tri' ? '3つ' : '1つ') + ')], "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[]。的面が見つからなければ "faces":[])'
+    : b.quality === true
+    ? COORD_NOTE + '形式: {"is_target": true または false, "arrows":[{"x":数値,"y":数値}, ...], "uncertain": true または false} (矢がなければ "arrows":[])'
     : COORD_NOTE + '各矢について、的面に刺さっている先端の位置 "tip" と、その反対側の端(羽根・ノックのある側)の位置 "tail" の両方を答えてください。\n' +
       '形式: {"is_target": true または false, "arrows":[{"tip":{"x":数値,"y":数値},"tail":{"x":数値,"y":数値}}, ...], "uncertain": true または false} (矢がなければ "arrows":[])';
   const prompt =
