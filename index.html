@@ -1263,6 +1263,9 @@
       <button data-v="off">非表示</button><button data-v="on">表示</button>
     </div>
     <div class="target-hint" style="text-align:left;margin-top:8px">非表示でも、写真から読み取った着弾位置は記録されます（「📷 写真から読み取る」はそのまま使えます）。</div>
+    <label class="field-label">アプリの更新</label>
+    <button class="action-btn" style="width:100%" onclick="forceUpdate()">🔄 最新版に更新する</button>
+    <div class="target-hint" style="text-align:left;margin-top:8px">ホーム画面に追加したアプリが古いままのときに押してください。記録は消えません。</div>
     <div class="sheet-actions one">
       <button class="action-btn" onclick="closeSheet('viewSheet')">閉じる</button>
     </div>
@@ -1351,6 +1354,13 @@
     document.querySelectorAll('#segTheme button').forEach(b=> b.classList.toggle('on', b.dataset.v === t));
     document.querySelectorAll('#segFont button').forEach(b=> b.classList.toggle('on', b.dataset.v === v.font));
     document.querySelectorAll('#segManual button').forEach(b=> b.classList.toggle('on', (b.dataset.v === 'on') === v.manual));
+  }
+  async function forceUpdate(){
+    try{
+      if('caches' in window) for(const k of await caches.keys()) await caches.delete(k);
+      if('serviceWorker' in navigator) for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    }catch(e){}
+    location.reload();
   }
   function openViewSheet(){ paintViewSheet(); openSheet('viewSheet'); }
   document.getElementById('segTheme').addEventListener('click', e=>{ const b = e.target.closest('button'); if(!b) return; applyTheme(b.dataset.v); paintViewSheet(); });
@@ -4660,7 +4670,17 @@
   /* ---------- Service Worker登録(PWAのオフライン対応) ---------- */
   if('serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
-      navigator.serviceWorker.register('sw.js').catch(()=>{});
+      navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(reg=>{
+        // アプリに戻ってきたときにも更新を確認する(ホーム画面のアプリは開きっぱなしになりやすいため)
+        document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) reg.update().catch(()=>{}); });
+      }).catch(()=>{});
+    });
+    // 新しい版に入れ替わったら、一度だけ自動で読み込み直す(写真の読み取り中などは次回に回す)
+    let hadController = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+      if(!hadController){ hadController = true; return; }
+      if(reloaded || document.querySelector('.modal-overlay.show, .sheet-overlay.show')) return;
+      reloaded = true; location.reload();
     });
   }
 

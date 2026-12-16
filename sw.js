@@ -1,4 +1,4 @@
-const CACHE_NAME = 'archery-score-v48';
+const CACHE_NAME = 'archery-score-v49';
 const ASSETS = [
   './',
   './index.html',
@@ -23,8 +23,15 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
+// 画面(HTML)や画像は、まずネットから最新を取りにいき、つながらないときだけ保存したものを使う
+// (以前は保存したものを先に出していたため、ホーム画面に追加したアプリが古いままになっていた)
 self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;   // AIサーバーなどには手を出さない
   e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
+    fetch(req, { cache: 'no-cache' }).then((res) => {
+      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(req, copy)); }
+      return res;
+    }).catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
   );
 });
