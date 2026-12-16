@@ -1161,6 +1161,7 @@
       </div>
     </div>
     <button class="target-mini-btn hidden" id="photoAdjust" style="margin-bottom:8px">🎯 的の輪（中心・大きさ）を調整する</button>
+    <button class="target-mini-btn hidden" id="photoQuality" style="margin-bottom:8px">🔍 精度優先で読み直す（約20秒）</button>
     <div class="photo-warn hidden" id="photoWarn">⚠ 矢が密集・重なっている可能性があります。写真を見て、点を足したり消したりして確認してください。</div>
     <div class="photo-score hidden" id="photoScoreBox">
       <label class="cmp-toggle"><input type="checkbox" id="photoScoreOn" checked> 点数も入力する（的の外・見つからない矢は M）</label>
@@ -3740,6 +3741,7 @@
     const fitBox = $('photoFit');
     fitBox.classList.toggle('hidden', !(isFitStep() && !photo.busy));
     $('photoAdjust').classList.toggle('hidden', !(photo.step === 'review' && !photo.busy));
+    $('photoQuality').classList.toggle('hidden', !(photo.step === 'review' && !photo.busy));
     if(isFitStep()){
       $('fitSize').value = photo.faces[photo.sel].r / Math.max(src.width, src.height) * 100;
       renderFitFaces();
@@ -3881,6 +3883,7 @@
     const f = photo.faces[photo.sel]; f.x += dx * step; f.y += dy * step; photoRender();
   }));
   $('photoAdjust').addEventListener('click', ()=>{ photo.step = 'adjust'; photoRender(); });
+  $('photoQuality').addEventListener('click', ()=> runDetect(true));   // 時間はかかるが、より大きなAIで丁寧に読む
   photoRedo.addEventListener('click', ()=>{ photo.autoFailed = false; photo.step = 'fit'; photo.pts = []; photo.uncertain = false; photoRender(); });   // 輪の位置を調整し直す
   $('photoCancel').addEventListener('click', photoClose);
 
@@ -3948,42 +3951,6 @@
     }
     return out.slice(0, Math.max(1, PHOTO_TARGETS[photo.mode].max()));
   }
-  // 見つけた各矢のまわりを拡大して、AIにもう一度「先端」だけを正確に読ませる(失敗しても最初の結果をそのまま使う)
-  async function refineTips(cr){
-    if(!photo.pts.length || !serverReady() || hasOwnKey()) return;
-    try{
-      const R = photoR(), sf = photo.full.width / photo.src.width, N = 512;
-      // 矢全体(両端)が入るように、点と羽根側の中間を中心に大きめに切り出す。羽根側の位置が分からなければ点のまわりを広めに
-      const boxes = photo.pts.map(p=>{
-        let cx = p.x, cy = p.y, S = R * 1.6;
-        if(p.tail){ cx = (p.x + p.tail.x) / 2; cy = (p.y + p.tail.y) / 2; S = Math.max(R * 1.2, Math.hypot(p.x - p.tail.x, p.y - p.tail.y) * 1.5); }
-        S = Math.min(S, R * 2.4);
-        return { cx, cy, S, px: p.x, py: p.y };
-      });
-      const imgs = boxes.map(q=>{
-        const c = document.createElement('canvas'); c.width = c.height = N;
-        const g = c.getContext('2d');
-        g.drawImage(photo.full, (q.cx - q.S/2) * sf, (q.cy - q.S/2) * sf, q.S * sf, q.S * sf, 0, 0, N, N);
-        const mx = (q.px - q.cx + q.S/2) / q.S * N, my = (q.py - q.cy + q.S/2) / q.S * N;     // 目印の十字は「いま先端と思っている点」
-        g.strokeStyle = '#ff0000'; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(mx - 14, my); g.lineTo(mx + 14, my); g.moveTo(mx, my - 14); g.lineTo(mx, my + 14); g.stroke();
-        return c.toDataURL('image/jpeg', 0.8).split(',')[1];
-      });
-      const r = await serverPost('/refine', { images: imgs }, 14000);
-      const tips = (r && r.tips) || [];
-      const pts = photo.pts.map((p, i)=>{
-        const t = tips[i], q0 = boxes[i]; if(!t) return p;
-        const q = Object.assign({}, p, { x: q0.cx - q0.S/2 + t.x / 1000 * q0.S, y: q0.cy - q0.S/2 + t.y / 1000 * q0.S });
-        delete q.tail;                  // 先端を直したので、古い羽根側の位置は使わない
-        if(q.alt){
-          const d = Math.min(...photo.faces.map(f=> Math.hypot(q.x - f.x, q.y - f.y) / f.r));
-          if(d <= 1.1) delete q.alt;       // 先端が的の中に入ったので、取り違えの心配はなくなった
-        }
-        return q;
-      });
-      photo.pts = dedupeArrows(pts, cr, 3);   // 読み直しで同じ先端に集まったものは1本にまとめる
-    }catch(e){}
-  }
   // 黄色(10・9点)の円を探して、的の中心と大きさを求める(AIを使わないので一瞬)。
   // 的ごとに別々に求めるので、写真が歪んでいても的ごとに合う
   function findFaces(){
@@ -4038,17 +4005,16 @@
     photo.faces = faces; photo.sel = 0;
     await runDetect();
   }
-  async function runDetect(){
+  async function runDetect(quality){
     photo.auto = true; photo.busy = true; photoRender();
     const t0 = Date.now();
     try{
       const cr = photoCrop();
       const b64 = cr.canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
       const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
-                                          faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
+                                          faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max(), quality: quality === true }, 90000);
       if(!photo.src) return;
       photo.pts = dedupeArrows((r.arrows || []).map(a=> arrowPoint(a, cr)), cr);
-      await refineTips(cr);
       photo.uncertain = !!r.uncertain;
       photo.step = 'review';
       photo.secs = ((Date.now() - t0) / 1000).toFixed(1);
@@ -4074,8 +4040,7 @@
         const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
                                             faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
         photo.pts = dedupeArrows((r.arrows || []).map(a=> arrowPoint(a, cr)), cr);
-        await refineTips(cr);
-        photo.uncertain = !!r.uncertain;
+          photo.uncertain = !!r.uncertain;
         photo.step = 'review';
       }catch(e){
         if(e.code === 'busy'){
