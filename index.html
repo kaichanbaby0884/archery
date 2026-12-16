@@ -3929,11 +3929,24 @@
   function arrowPoint(a, cr){
     const pt = (x, y)=> ({ x: cr.x0 + x / cr.f, y: cr.y0 + y / cr.f });
     const out = pt(a.x, a.y);
+    if(Number.isFinite(a.tx) && Number.isFinite(a.ty)) out.tail = pt(a.tx, a.ty);
     if(Number.isFinite(a.tx) && Number.isFinite(a.ty)){
       const dist = (px, py)=> Math.min(...cr.faces.map(f=> Math.hypot(px - f.x, py - f.y) / cr.r));
       if(dist(a.x, a.y) > 1.15 && dist(a.tx, a.ty) <= 1.05) out.alt = pt(a.tx, a.ty);
     }
     return out;
+  }
+  // 同じ矢を2回数えていたら1本にまとめる(先端どうし、または羽根側どうしがほぼ同じ位置にあるもの)。
+  // 本数の上限は打った本数まで
+  function dedupeArrows(list, cr){
+    const R = photoR(), out = [];
+    for(const p of list){
+      const dup = out.some(q=>
+        Math.hypot(p.x - q.x, p.y - q.y) < R * 0.03 ||
+        (p.tail && q.tail && Math.hypot(p.tail.x - q.tail.x, p.tail.y - q.tail.y) < R * 0.04));
+      if(!dup) out.push(p);
+    }
+    return out.slice(0, Math.max(1, PHOTO_TARGETS[photo.mode].max()));
   }
   // 黄色(10・9点)の円を探して、的の中心と大きさを求める(AIを使わないので一瞬)。
   // 的ごとに別々に求めるので、写真が歪んでいても的ごとに合う
@@ -3998,7 +4011,7 @@
       const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
                                           faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
       if(!photo.src) return;
-      photo.pts = (r.arrows || []).map(a=> arrowPoint(a, cr));
+      photo.pts = dedupeArrows((r.arrows || []).map(a=> arrowPoint(a, cr)), cr);
       photo.uncertain = !!r.uncertain;
       photo.step = 'review';
       photo.secs = ((Date.now() - t0) / 1000).toFixed(1);
@@ -4023,7 +4036,7 @@
         const b64 = cr.canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
         const r = await aiPost('/detect', { kind: photo.tri ? 'tri' : 'round', image:b64, width:cr.canvas.width, height:cr.canvas.height,
                                             faces:cr.faces, r:cr.r, max: PHOTO_TARGETS[photo.mode].max() }, 90000);
-        photo.pts = (r.arrows || []).map(a=> arrowPoint(a, cr));
+        photo.pts = dedupeArrows((r.arrows || []).map(a=> arrowPoint(a, cr)), cr);
         photo.uncertain = !!r.uncertain;
         photo.step = 'review';
       }catch(e){
