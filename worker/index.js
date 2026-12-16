@@ -399,9 +399,16 @@ async function detect(b, env) {
   const px = v => Number(v) * width / 1000, py = v => Number(v) * height / 1000;   // 割合 → ピクセル
   const arrows = (parsed.arrows || [])
     .map(a => {
-      const t = a && a.tip ? a.tip : a, e = a && a.tail;   // tip=的に刺さっている先端 / tail=羽根のある側の端
-      const o = { x: px(t && t.x), y: py(t && t.y) };
-      if (e && Number.isFinite(Number(e.x)) && Number.isFinite(Number(e.y))) { o.tx = px(e.x); o.ty = py(e.y); }
+      // AIは {x,y} のほかに、[y,x] の配列(Geminiの標準の点の形式)や {point:[y,x]} で答えることがある。どれでも受け付ける
+      const pt = v => {
+        if (Array.isArray(v) && v.length >= 2) return { x: Number(v[1]), y: Number(v[0]) };
+        if (v && Array.isArray(v.point) && v.point.length >= 2) return { x: Number(v.point[1]), y: Number(v.point[0]) };
+        if (v && v.x !== undefined && v.y !== undefined) return { x: Number(v.x), y: Number(v.y) };
+        return null;
+      };
+      const t = (a && pt(a.tip)) || pt(a) || { x: NaN, y: NaN }, e = a && pt(a.tail);   // tip=的に刺さっている先端 / tail=羽根のある側の端
+      const o = { x: px(t.x), y: py(t.y) };
+      if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) { o.tx = px(e.x); o.ty = py(e.y); }
       return o;
     })
     .filter(a => Number.isFinite(a.x) && Number.isFinite(a.y) &&
